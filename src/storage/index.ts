@@ -1,15 +1,14 @@
 /**
- * Ponto de entrada público da camada de persistência local (`AsyncStorage`).
- *
- * PROPRIEDADE EXCLUSIVA DO BACK-END (Issue #2):
- * Substituir este stub inicial pela implementação real baseada em `@react-native-async-storage/async-storage`
- * mantendo a exportação nomeada `sessionCacheRepository`.
+ * Ponto de entrada público da camada de persistência local (`AsyncStorage` — Issue #2).
  */
 
 import type { SessionCacheRepository } from '../contracts';
+import { createSessionCacheRepository } from './sessionCacheRepository';
 
-export const sessionCacheRepository: SessionCacheRepository = {
-  loadLastSession: async () => [],
-  saveLastSession: async () => undefined,
-  clearLastSession: async () => undefined,
-};
+export {
+  createSessionCacheRepository,
+  sanitizeCachedItems,
+  type KeyValueStorageAdapter,
+} from './sessionCacheRepository';
+
+export const sessionCacheRepository: SessionCacheRepository = createSessionCacheRepository();
