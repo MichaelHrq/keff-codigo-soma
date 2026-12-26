@@ -1,0 +1,32 @@
+# Dependências
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Testes e cobertura
+coverage/
+
+# Nativo / builds locais
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.metro-health-check*
+
+# Logs e variáveis locais
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.env
+.env*.local
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+*.pem
