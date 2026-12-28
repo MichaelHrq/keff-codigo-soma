@@ -15,12 +15,12 @@ Aplicativo móvel **100% local (offline)** em **tela única estilo calculadora**
    - `Soma dos códigos` -> **Códigos** (número simples `pt-BR`, sem `R$`)
    - `Soma × 4` -> **Total** (`R$`)
    - `50% (Soma × 4)` -> **Cartão Crédito** (`R$`)
-   - `57% (Soma × 4)` -> **À Vista** (`R$`)
-4. **Novo App Icon Adaptativo Oficial (`version: "1.1.0"`, `android.versionCode: 2`):** ativos em `assets/` (`icon.png`, `adaptive-icon.png`, `adaptive-icon-background.png`, `adaptive-icon-monochrome.png` para Android 13+ Themed Icons e `favicon.png`, fundo `#171C53`).
+   - `43% (Soma × 4)` -> **À Vista** (`R$`) *(atualizado de `57%` na v1.2.0; nomes internos do contrato mantidos por retrocompatibilidade)*
+4. **Novo App Icon Adaptativo Oficial (`version: "1.2.0"`, `android.versionCode: 3`):** ativos em `assets/` (`icon.png`, `adaptive-icon.png`, `adaptive-icon-background.png`, `adaptive-icon-monochrome.png` para Android 13+ Themed Icons e `favicon.png`, fundo `#171C53`).
 
 | Camada / Recurso | Tecnologia | Versão / Escopo |
 |---|---|---|
-| Runtime & UI Mobile | React Native + Expo | Expo `~58.1.5`, React `19.3.0`, React Native `0.88.2`, App `1.1.0` (`versionCode: 2`) |
+| Runtime & UI Mobile | React Native + Expo | Expo `~58.1.5`, React `19.3.0`, React Native `0.88.2`, App `1.2.0` (`versionCode: 3`) |
 | Linguagem & Tipagem | TypeScript (`strict` + `noUncheckedIndexedAccess`) | `~6.0.3` |
 | Área Segura de Tela | `react-native-safe-area-context` + `expo-status-bar` | `~5.11.1` / `~58.0.6` |
 | Persistência Local | `@react-native-async-storage/async-storage` | `2.2.0` (`@keff_codigo_soma:last_session_v1`, `version: 1` retrocompatível) |
@@ -69,7 +69,7 @@ keff-codigo-soma/
 │   └── integration/
 │       └── calculatorIntegration.test.tsx     # [Issue #15 - EXCLUSIVO QA] Integração ponta a ponta (inteiros v1.0 continuam verdes durante #13/#14)
 ├── App.tsx                                    # [CONGELADO] SafeAreaProvider + StatusBar + CalculatorScreen
-├── app.json                                   # [Issue #12 - CONGELADO] version 1.1.0, versionCode 2 e adaptiveIcon
+├── app.json                                   # [CONGELADO] version 1.2.0, versionCode 3 e adaptiveIcon
 ├── package.json                               # [CONGELADO] Scripts e dependências
 └── tsconfig.json                              # [CONGELADO] TypeScript estrito
 ```
@@ -145,12 +145,9 @@ const hundredths = Number.parseInt(intNormalized, 10) * 100 + Number.parseInt(fr
 ### 4.2 Formatação de Códigos e Subtotais (`formatCodePtBr` e `formatCodeSubtotalPtBr`)
 Dado um valor em centésimos inteiros `H: bigint` (`>= 0n`):
 1. `intPart = H / 100n` -> formatado com separador de milhar `.` (`groupThousandsPtBr(intPart.toString(10))`).
-2. `frac = H % 100n`:
-   - Se `frac === 0n` -> retorna apenas `${formattedInt}` (inteiro limpo: `0n` -> `"0"`, `1200n` -> `"12"`, `125000n` -> `"1.250"`).
-   - Se `frac % 10n === 0n` -> retorna `${formattedInt},${(frac / 10n).toString(10)}` (1 casa sem zero à direita: `1250n` -> `"12,5"`, `50n` -> `"0,5"`, `125050n` -> `"1.250,5"`).
-   - Caso contrário -> retorna `${formattedInt},${frac.toString(10).padStart(2, '0')}` (2 casas: `1275n` -> `"12,75"`, `1205n` -> `"12,05"`, `5n` -> `"0,05"`).
+2. `frac = H % 100n` -> sempre formatado com **2 casas decimais** (`frac.toString(10).padStart(2, '0')`), retornando `${formattedInt},${fracPadded}` (`0n` -> `"0,00"`, `1200n` -> `"12,00"`, `1250n` -> `"12,50"`, `1275n` -> `"12,75"`, `5n` -> `"0,05"`).
 3. `formatCodePtBr(value: number)`: converte `BigInt(Math.round(value * 100))` e aplica a regra acima.
-4. `formatCodeSubtotalPtBr(code: number, quantity: number)`: calcula `BigInt(Math.round(code * 100)) * BigInt(Math.trunc(quantity))` em `BigInt` puro (eliminando erros como `12.1 * 3 = 36.300000000000004`) e aplica a regra acima (`"36,3"`).
+4. `formatCodeSubtotalPtBr(code: number, quantity: number)`: calcula `BigInt(Math.round(code * 100)) * BigInt(Math.trunc(quantity))` em `BigInt` puro (eliminando erros como `12.1 * 3 = 36.300000000000004`) e aplica a regra acima (`"36,30"`).
 
 ### 4.3 Fórmulas Matemáticas Exatas em `BigInt` e Regra de Arredondamento *Half-Up*
 
@@ -164,34 +161,36 @@ Os **4 relatórios** são calculados em `BigInt` com **arredondamento determiní
 
 1. **Códigos (`codesSum` / `formattedCodesSum`):**
    - `codesSum = Number(S_100) / 100`
-   - `formattedCodesSum = formatHundredthsPtBr(S_100)` (sem `R$`: `"0"`, `"12"`, `"12,5"`, `"12,75"`).
+   - `formattedCodesSum = formatHundredthsPtBr(S_100)` (sem `R$`, sempre com 2 casas decimais: `"0,00"`, `"12,00"`, `"12,50"`, `"12,75"`).
 2. **Total (`quadrupledCents` / `formattedQuadrupled`, antigo `Soma × 4`):**
    - Em Reais: $S \times 4 = \frac{S_{100}}{100} \times 4$. Em centavos:
      $$\text{quadrupledCentsBig} = S_{100} \times 4\text{n}$$
    - Sempre inteiro exato de centavos para qualquer código de até 2 casas decimais.
-3. **À Vista (`percent57Cents` / `formattedPercent57`, antigo `57% (Soma × 4)`):**
-   - Valor exato em centavos: $\frac{57}{100} \times (4 \times S_{100}) = \frac{228 \times S_{100}}{100}$.
+3. **À Vista (`percent57Cents` / `formattedPercent57`, `43%` do Total — v1.2.0):**
+   - Valor exato em centavos: $\frac{43}{100} \times (4 \times S_{100}) = \frac{172 \times S_{100}}{100}$.
    - Com arredondamento *half-up* em `BigInt`:
-     $$\text{percent57CentsBig} = \frac{S_{100} \times 228\text{n} + 50\text{n}}{100\text{n}}$$
+     $$\text{percent57CentsBig} = \frac{S_{100} \times 172\text{n} + 50\text{n}}{100\text{n}}$$
+   - *Nota de retrocompatibilidade:* os nomes internos de propriedade do contrato (`percent57Cents`, `formattedPercent57` e `testID="report-percent-57"`) foram preservados da v1.1.
 4. **Cartão Crédito (`percent50Cents` / `formattedPercent50`, antigo `50% (Soma × 4)`):**
    - Valor exato em centavos: $\frac{50}{100} \times (4 \times S_{100}) = \frac{200 \times S_{100}}{100} = 2 \times S_{100}$:
      $$\text{percent50CentsBig} = S_{100} \times 2\text{n}$$
    - Sempre inteiro exato de centavos para qualquer código de até 2 casas decimais (idêntico a `(S_100 * 200n + 50n) / 100n`).
 
-### 4.4 Vetores Oficiais de Teste da v1.1 (para `#13`, `#14` e `#15`)
+### 4.4 Vetores Oficiais de Teste da v1.2 (validados em `tests/backend/calculatorEngine.test.ts`)
 
-| Pilha (`code × qty`) | `S_100` | 1. Códigos | 2. Total (`× 4`) | 3. À Vista (`57%`) | 4. Cartão Crédito (`50%`) |
+| Pilha (`code × qty`) | `S_100` | 1. Códigos | 2. Total (`× 4`) | 3. À Vista (`43%`) | 4. Cartão Crédito (`50%`) |
 |---|---|---|---|---|---|
-| Vazia (`[]`) | `0n` | `0` (`"0"`) | `0` (`"R$ 0,00"`) | `0` (`"R$ 0,00"`) | `0` (`"R$ 0,00"`) |
-| `[7 × 1]` *(compat. v1.0 IEEE-754)* | `700n` | `7` (`"7"`) | `2800` (`"R$ 28,00"`) | `1596` (`"R$ 15,96"`) | `1400` (`"R$ 14,00"`) |
-| `[12.5 × 1]` (`"12,5"` ou `"12.50"`) | `1250n` | `12.5` (`"12,5"`) | `5000` (`"R$ 50,00"`) | `2850` (`"R$ 28,50"`) | `2500` (`"R$ 25,00"`) |
-| `["12.5" + "12,50"]` -> `[12.5 × 2]` | `2500n` | `25` (`"25"`) | `10000` (`"R$ 100,00"`) | `5700` (`"R$ 57,00"`) | `5000` (`"R$ 50,00"`) |
-| `[12.75 × 1]` | `1275n` | `12.75` (`"12,75"`) | `5100` (`"R$ 51,00"`) | `2907` (`"R$ 29,07"`) | `2550` (`"R$ 25,50"`) |
-| `[0.5 × 1]` (`"0,50"`) | `50n` | `0.5` (`"0,5"`) | `200` (`"R$ 2,00"`) | `114` (`"R$ 1,14"`) | `100` (`"R$ 1,00"`) |
-| `[0.1 × 1]` *(half-up: `22,8` -> `23` centavos)* | `10n` | `0.1` (`"0,1"`) | `40` (`"R$ 0,40"`) | `23` (`"R$ 0,23"`) | `20` (`"R$ 0,20"`) |
-| `[0.01 × 1]` *(half-up: `2,28` -> `2` centavos)* | `1n` | `0.01` (`"0,01"`) | `4` (`"R$ 0,04"`) | `2` (`"R$ 0,02"`) | `2` (`"R$ 0,02"`) |
-| `[12.1 × 3]` *(float `12.1*3 = 36.300000000000004`)* | `3630n` | `36.3` (`"36,3"`) | `14520` (`"R$ 145,20"`) | `8276` (`"R$ 82,76"`) | `7260` (`"R$ 72,60"`) |
-| `[999_999_999.99 × 999_999]` *(limite extremo)* | `99_999_899_999_000_001n` | `"999.998.999.990.000,01"` | `"R$ 3.999.995.999.960.000,04"` | `"R$ 2.279.997.719.977.200,02"` | `"R$ 1.999.997.999.980.000,02"` |
+| Vazia (`[]`) | `0n` | `0` (`"0,00"`) | `0` (`"R$ 0,00"`) | `0` (`"R$ 0,00"`) | `0` (`"R$ 0,00"`) |
+| `[25 × 1]` *(sanidade v1.2)* | `2500n` | `25` (`"25,00"`) | `10000` (`"R$ 100,00"`) | `4300` (`"R$ 43,00"`) | `5000` (`"R$ 50,00"`) |
+| `[7 × 1]` *(compat. v1.0 IEEE-754)* | `700n` | `7` (`"7,00"`) | `2800` (`"R$ 28,00"`) | `1204` (`"R$ 12,04"`) | `1400` (`"R$ 14,00"`) |
+| `[12.5 × 1]` (`"12,5"` ou `"12.50"`) | `1250n` | `12.5` (`"12,50"`) | `5000` (`"R$ 50,00"`) | `2150` (`"R$ 21,50"`) | `2500` (`"R$ 25,00"`) |
+| `["12.5" + "12,50"]` -> `[12.5 × 2]` | `2500n` | `25` (`"25,00"`) | `10000` (`"R$ 100,00"`) | `4300` (`"R$ 43,00"`) | `5000` (`"R$ 50,00"`) |
+| `[12.75 × 1]` | `1275n` | `12.75` (`"12,75"`) | `5100` (`"R$ 51,00"`) | `2193` (`"R$ 21,93"`) | `2550` (`"R$ 25,50"`) |
+| `[0.5 × 1]` (`"0,50"`) | `50n` | `0.5` (`"0,50"`) | `200` (`"R$ 2,00"`) | `86` (`"R$ 0,86"`) | `100` (`"R$ 1,00"`) |
+| `[0.1 × 1]` *(half-up: `17,20` -> `17` centavos)* | `10n` | `0.1` (`"0,10"`) | `40` (`"R$ 0,40"`) | `17` (`"R$ 0,17"`) | `20` (`"R$ 0,20"`) |
+| `[0.01 × 1]` *(half-up: `1,72` -> `2` centavos)* | `1n` | `0.01` (`"0,01"`) | `4` (`"R$ 0,04"`) | `2` (`"R$ 0,02"`) | `2` (`"R$ 0,02"`) |
+| `[12.1 × 3]` *(float `12.1*3 = 36.300000000000004`)* | `3630n` | `36.3` (`"36,30"`) | `14520` (`"R$ 145,20"`) | `6244` (`"R$ 62,44"`) | `7260` (`"R$ 72,60"`) |
+| `[999_999_999.99 × 999_999]` *(limite extremo)* | `99_999_899_999_000_001n` | `"999.998.999.990.000,01"` | `"R$ 3.999.995.999.960.000,04"` | `"R$ 1.719.998.279.982.800,02"` | `"R$ 1.999.997.999.980.000,02"` |
 
 ---
 
@@ -249,5 +248,5 @@ flowchart LR
     VER --> ART["Artifact: keff-codigo-soma-release-apk"]
 ```
 
-- **CNG (`expo prebuild`):** `/android/` e `/ios/` permanecem ignorados no `.gitignore`. No CI (`ubuntu-latest`), `CI=1 npx expo prebuild --platform android --no-install` gera os recursos nativos a partir de `app.json` (`version: "1.1.0"`, `versionCode: 2`) e dos 5 PNGs em `assets/`, compilando `app-release.apk` assinado e verificado via `apksigner verify`.
+- **CNG (`expo prebuild`):** `/android/` e `/ios/` permanecem ignorados no `.gitignore`. No CI (`ubuntu-latest`), `CI=1 npx expo prebuild --platform android --no-install` gera os recursos nativos a partir de `app.json` (`version: "1.2.0"`, `versionCode: 3`) e dos 5 PNGs em `assets/`, compilando `app-release.apk` assinado e verificado via `apksigner verify`.
 - **Limite de segurança da assinatura:** o APK de CI utiliza `signingConfigs.debug` para instalação direta pessoal (*sideload*); eventual publicação na Google Play Store exigirá keystore privada dedicada fora do repositório.

@@ -28,10 +28,9 @@ export function formatBigIntPtBr(value: bigint): string {
 }
 
 /**
- * Formata um `bigint` em centésimos como número `pt-BR` sem prefixo `R$`:
- * - inteiro limpo quando não há fração (`0n` -> `"0"`, `1200n` -> `"12"`, `125000n` -> `"1.250"`);
- * - 1 casa decimal sem zero supérfluo à direita (`1250n` -> `"12,5"`, `50n` -> `"0,5"`);
- * - 2 casas decimais quando centésimos não são múltiplos de 10 (`1275n` -> `"12,75"`, `5n` -> `"0,05"`).
+ * Formata um `bigint` em centésimos como número `pt-BR` sem prefixo `R$`,
+ * exibindo sempre 2 casas decimais (`0n` -> `"0,00"`, `1200n` -> `"12,00"`,
+ * `1250n` -> `"12,50"`, `1275n` -> `"12,75"`, `125000n` -> `"1.250,00"`).
  */
 export function formatHundredthsPtBr(hundredths: bigint): string {
   const isNegative = hundredths < 0n;
@@ -39,17 +38,10 @@ export function formatHundredthsPtBr(hundredths: bigint): string {
   const intPart = absHundredths / 100n;
   const frac = absHundredths % 100n;
   const formattedInt = groupThousandsPtBr(intPart.toString(10));
+  const formattedFrac = frac.toString(10).padStart(2, '0');
   const sign = isNegative ? '-' : '';
 
-  if (frac === 0n) {
-    return `${sign}${formattedInt}`;
-  }
-
-  if (frac % 10n === 0n) {
-    return `${sign}${formattedInt},${(frac / 10n).toString(10)}`;
-  }
-
-  return `${sign}${formattedInt},${frac.toString(10).padStart(2, '0')}`;
+  return `${sign}${formattedInt},${formattedFrac}`;
 }
 
 /**
@@ -90,24 +82,26 @@ export function formatCentsToBrl(cents: number): string {
 }
 
 /**
- * Formata um código ou soma de códigos (inteiro ou decimal até 2 casas) em `pt-BR` sem `R$`.
- * Exemplos: `12` -> `"12"`, `12.5` -> `"12,5"`, `12.75` -> `"12,75"`, `0.05` -> `"0,05"`.
+ * Formata um código ou soma de códigos (inteiro ou decimal até 2 casas) em `pt-BR` sem `R$`,
+ * sempre com 2 casas decimais.
+ * Exemplos: `0` -> `"0,00"`, `12` -> `"12,00"`, `12.5` -> `"12,50"`, `12.75` -> `"12,75"`, `1250` -> `"1.250,00"`.
  */
 export function formatCodePtBr(value: number): string {
   if (!Number.isFinite(value)) {
-    return '0';
+    return '0,00';
   }
   const hundredths = BigInt(Math.round(value * CALCULATOR_LIMITS.CODE_SCALE));
   return formatHundredthsPtBr(hundredths);
 }
 
 /**
- * Calcula e formata com precisão `BigInt` o subtotal de um item (`code × quantity`) em `pt-BR` sem `R$`.
- * Exemplo: `code = 12.1, quantity = 3` -> `"36,3"`.
+ * Calcula e formata com precisão `BigInt` o subtotal de um item (`code × quantity`) em `pt-BR` sem `R$`,
+ * sempre com 2 casas decimais.
+ * Exemplos: `code = 12.5, quantity = 2` -> `"25,00"`; `code = 12.1, quantity = 3` -> `"36,30"`.
  */
 export function formatCodeSubtotalPtBr(code: number, quantity: number): string {
   if (!Number.isFinite(code) || !Number.isFinite(quantity)) {
-    return '0';
+    return '0,00';
   }
   const codeHundredths = BigInt(Math.round(code * CALCULATOR_LIMITS.CODE_SCALE));
   const quantityBig = BigInt(Math.trunc(quantity));

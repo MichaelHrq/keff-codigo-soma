@@ -1,7 +1,7 @@
-import { CALCULATOR_LIMITS, EMPTY_REPORT_SUMMARY, type CodeItem } from '../../src/contracts';
+import { CALCULATOR_LIMITS, type CodeItem } from '../../src/contracts';
 import { calculatorEngine } from '../../src/domain';
 
-describe('calculatorEngine (v1.1 — códigos decimais e BigInt)', () => {
+describe('calculatorEngine (v1.2 — À Vista 43%, 2 casas fixas e BigInt)', () => {
   describe('parsePositiveCode', () => {
     it('rejeita entrada vazia ou apenas espaços (EMPTY)', () => {
       expect(calculatorEngine.parsePositiveCode('')).toMatchObject({ ok: false, reason: 'EMPTY' });
@@ -195,90 +195,112 @@ describe('calculatorEngine (v1.1 — códigos decimais e BigInt)', () => {
     });
   });
 
-  describe('calculateReports e formatação pt-BR (10 vetores oficiais v1.1 + half-up)', () => {
-    it('vetor 1: pilha vazia retorna EMPTY_REPORT_SUMMARY', () => {
-      expect(calculatorEngine.calculateReports([])).toEqual(EMPTY_REPORT_SUMMARY);
-    });
-
-    it('vetor 2: [7 x 1] (compatibilidade v1.0 IEEE-754)', () => {
-      expect(calculatorEngine.calculateReports([{ code: 7, quantity: 1 }])).toEqual({
-        codesSum: 7,
-        quadrupledCents: 2800,
-        percent57Cents: 1596,
-        percent50Cents: 1400,
-        formattedCodesSum: '7',
-        formattedQuadrupled: 'R$ 28,00',
-        formattedPercent57: 'R$ 15,96',
-        formattedPercent50: 'R$ 14,00',
+  describe('calculateReports e formatação pt-BR (v1.2 — À Vista 43% + 2 casas fixas + half-up)', () => {
+    it('vetor 1: pilha vazia retorna resumo zerado com Códigos "0,00"', () => {
+      expect(calculatorEngine.calculateReports([])).toEqual({
+        codesSum: 0,
+        quadrupledCents: 0,
+        percent57Cents: 0,
+        percent50Cents: 0,
+        formattedCodesSum: '0,00',
+        formattedQuadrupled: 'R$ 0,00',
+        formattedPercent57: 'R$ 0,00',
+        formattedPercent50: 'R$ 0,00',
       });
     });
 
-    it('vetor 3: [12.5 x 1]', () => {
-      expect(calculatorEngine.calculateReports([{ code: 12.5, quantity: 1 }])).toEqual({
-        codesSum: 12.5,
-        quadrupledCents: 5000,
-        percent57Cents: 2850,
-        percent50Cents: 2500,
-        formattedCodesSum: '12,5',
-        formattedQuadrupled: 'R$ 50,00',
-        formattedPercent57: 'R$ 28,50',
-        formattedPercent50: 'R$ 25,00',
-      });
-    });
-
-    it('vetor 4: ["12.5" + "12,50"] -> [12.5 x 2] exibe Códigos como inteiro limpo "25"', () => {
-      expect(calculatorEngine.calculateReports([{ code: 12.5, quantity: 2 }])).toEqual({
+    it('vetor 2: [25 x 1] (sanidade v1.2: Total R$ 100,00, À Vista R$ 43,00, Cartão Crédito R$ 50,00)', () => {
+      expect(calculatorEngine.calculateReports([{ code: 25, quantity: 1 }])).toEqual({
         codesSum: 25,
         quadrupledCents: 10000,
-        percent57Cents: 5700,
+        percent57Cents: 4300,
         percent50Cents: 5000,
-        formattedCodesSum: '25',
+        formattedCodesSum: '25,00',
         formattedQuadrupled: 'R$ 100,00',
-        formattedPercent57: 'R$ 57,00',
+        formattedPercent57: 'R$ 43,00',
         formattedPercent50: 'R$ 50,00',
       });
     });
 
-    it('vetor 5: [12.75 x 1]', () => {
+    it('vetor 3: [7 x 1] (precisão inteira sem erro IEEE-754)', () => {
+      expect(calculatorEngine.calculateReports([{ code: 7, quantity: 1 }])).toEqual({
+        codesSum: 7,
+        quadrupledCents: 2800,
+        percent57Cents: 1204,
+        percent50Cents: 1400,
+        formattedCodesSum: '7,00',
+        formattedQuadrupled: 'R$ 28,00',
+        formattedPercent57: 'R$ 12,04',
+        formattedPercent50: 'R$ 14,00',
+      });
+    });
+
+    it('vetor 4: [12.5 x 1] exibe Códigos com 2 casas ("12,50")', () => {
+      expect(calculatorEngine.calculateReports([{ code: 12.5, quantity: 1 }])).toEqual({
+        codesSum: 12.5,
+        quadrupledCents: 5000,
+        percent57Cents: 2150,
+        percent50Cents: 2500,
+        formattedCodesSum: '12,50',
+        formattedQuadrupled: 'R$ 50,00',
+        formattedPercent57: 'R$ 21,50',
+        formattedPercent50: 'R$ 25,00',
+      });
+    });
+
+    it('vetor 5: ["12.5" + "12,50"] -> [12.5 x 2] exibe Códigos "25,00"', () => {
+      expect(calculatorEngine.calculateReports([{ code: 12.5, quantity: 2 }])).toEqual({
+        codesSum: 25,
+        quadrupledCents: 10000,
+        percent57Cents: 4300,
+        percent50Cents: 5000,
+        formattedCodesSum: '25,00',
+        formattedQuadrupled: 'R$ 100,00',
+        formattedPercent57: 'R$ 43,00',
+        formattedPercent50: 'R$ 50,00',
+      });
+    });
+
+    it('vetor 6: [12.75 x 1]', () => {
       expect(calculatorEngine.calculateReports([{ code: 12.75, quantity: 1 }])).toEqual({
         codesSum: 12.75,
         quadrupledCents: 5100,
-        percent57Cents: 2907,
+        percent57Cents: 2193,
         percent50Cents: 2550,
         formattedCodesSum: '12,75',
         formattedQuadrupled: 'R$ 51,00',
-        formattedPercent57: 'R$ 29,07',
+        formattedPercent57: 'R$ 21,93',
         formattedPercent50: 'R$ 25,50',
       });
     });
 
-    it('vetor 6: [0.5 x 1]', () => {
+    it('vetor 7: [0.5 x 1]', () => {
       expect(calculatorEngine.calculateReports([{ code: 0.5, quantity: 1 }])).toEqual({
         codesSum: 0.5,
         quadrupledCents: 200,
-        percent57Cents: 114,
+        percent57Cents: 86,
         percent50Cents: 100,
-        formattedCodesSum: '0,5',
+        formattedCodesSum: '0,50',
         formattedQuadrupled: 'R$ 2,00',
-        formattedPercent57: 'R$ 1,14',
+        formattedPercent57: 'R$ 0,86',
         formattedPercent50: 'R$ 1,00',
       });
     });
 
-    it('vetor 7: [0.1 x 1] aplica arredondamento half-up em À Vista (22,8 -> 23 centavos)', () => {
+    it('vetor 8: [0.1 x 1] aplica arredondamento half-up em À Vista (17,20 -> 17 centavos)', () => {
       expect(calculatorEngine.calculateReports([{ code: 0.1, quantity: 1 }])).toEqual({
         codesSum: 0.1,
         quadrupledCents: 40,
-        percent57Cents: 23,
+        percent57Cents: 17,
         percent50Cents: 20,
-        formattedCodesSum: '0,1',
+        formattedCodesSum: '0,10',
         formattedQuadrupled: 'R$ 0,40',
-        formattedPercent57: 'R$ 0,23',
+        formattedPercent57: 'R$ 0,17',
         formattedPercent50: 'R$ 0,20',
       });
     });
 
-    it('vetor 8: [0.01 x 1] aplica arredondamento half-up em À Vista (2,28 -> 2 centavos)', () => {
+    it('vetor 9: [0.01 x 1] aplica arredondamento half-up em À Vista (1,72 -> 2 centavos)', () => {
       expect(calculatorEngine.calculateReports([{ code: 0.01, quantity: 1 }])).toEqual({
         codesSum: 0.01,
         quadrupledCents: 4,
@@ -291,21 +313,22 @@ describe('calculatorEngine (v1.1 — códigos decimais e BigInt)', () => {
       });
     });
 
-    it('vetor 9: [12.1 x 3] evita erro de ponto flutuante (36.300000000000004)', () => {
+    it('vetor 10: [12.1 x 3] evita erro de ponto flutuante (36.300000000000004) e exibe "36,30"', () => {
       expect(calculatorEngine.calculateReports([{ code: 12.1, quantity: 3 }])).toEqual({
         codesSum: 36.3,
         quadrupledCents: 14520,
-        percent57Cents: 8276,
+        percent57Cents: 6244,
         percent50Cents: 7260,
-        formattedCodesSum: '36,3',
+        formattedCodesSum: '36,30',
         formattedQuadrupled: 'R$ 145,20',
-        formattedPercent57: 'R$ 82,76',
+        formattedPercent57: 'R$ 62,44',
         formattedPercent50: 'R$ 72,60',
       });
     });
 
-    it('vetor 10: [999_999_999.99 x 999_999] preserva precisão exata em BigInt no limite extremo', () => {
+    it('vetor 11: [999_999_999.99 x 999_999] preserva precisão exata em BigInt no limite extremo', () => {
       // 99_999_999_999n * 999_999n = 99_999_899_999_000_001n
+      // À Vista (43%): (99_999_899_999_000_001n * 172n + 50n) / 100n = 171_999_827_998_280_002n
       const summary = calculatorEngine.calculateReports([
         {
           code: CALCULATOR_LIMITS.MAX_DECIMAL_CODE_VALUE,
@@ -315,7 +338,7 @@ describe('calculatorEngine (v1.1 — códigos decimais e BigInt)', () => {
 
       expect(summary.formattedCodesSum).toBe('999.998.999.990.000,01');
       expect(summary.formattedQuadrupled).toBe('R$ 3.999.995.999.960.000,04');
-      expect(summary.formattedPercent57).toBe('R$ 2.279.997.719.977.200,02');
+      expect(summary.formattedPercent57).toBe('R$ 1.719.998.279.982.800,02');
       expect(summary.formattedPercent50).toBe('R$ 1.999.997.999.980.000,02');
 
       expect(summary.formattedCodesSum).not.toContain('R$');
@@ -330,35 +353,39 @@ describe('calculatorEngine (v1.1 — códigos decimais e BigInt)', () => {
       }
     });
 
-    it('valida casos adicionais de arredondamento half-up em À Vista (57%)', () => {
-      // 0.03 -> 3 * 228 = 684 -> 6,84 centavos -> 7 centavos
+    it('valida casos de borda de arredondamento half-up em À Vista (43%)', () => {
+      // 0.03 -> 3 * 172 = 516 -> (516 + 50) / 100 = 5 centavos
       expect(calculatorEngine.calculateReports([{ code: 0.03, quantity: 1 }]).percent57Cents).toBe(
+        5
+      );
+      // 0.04 -> 4 * 172 = 688 -> (688 + 50) / 100 = 7 centavos
+      expect(calculatorEngine.calculateReports([{ code: 0.04, quantity: 1 }]).percent57Cents).toBe(
         7
       );
-      // 0.13 -> 13 * 228 = 2964 -> 29,64 centavos -> 30 centavos
-      expect(calculatorEngine.calculateReports([{ code: 0.13, quantity: 1 }]).percent57Cents).toBe(
-        30
+      // 0.09 -> 9 * 172 = 1548 -> (1548 + 50) / 100 = 15 centavos (abaixo de 0,5)
+      expect(calculatorEngine.calculateReports([{ code: 0.09, quantity: 1 }]).percent57Cents).toBe(
+        15
       );
-      // 0.19 -> 19 * 228 = 4332 -> 43,32 centavos -> 43 centavos
-      expect(calculatorEngine.calculateReports([{ code: 0.19, quantity: 1 }]).percent57Cents).toBe(
-        43
+      // 0.16 -> 16 * 172 = 2752 -> (2752 + 50) / 100 = 28 centavos (acima de 0,5)
+      expect(calculatorEngine.calculateReports([{ code: 0.16, quantity: 1 }]).percent57Cents).toBe(
+        28
       );
     });
 
-    it('implementa formatCodePtBr e formatCodeSubtotalPtBr com precisão BigInt', () => {
+    it('implementa formatCodePtBr e formatCodeSubtotalPtBr sempre com 2 casas decimais e precisão BigInt', () => {
       expect(calculatorEngine.formatCodePtBr).toBeDefined();
       expect(calculatorEngine.formatCodeSubtotalPtBr).toBeDefined();
 
-      expect(calculatorEngine.formatCodePtBr?.(0)).toBe('0');
-      expect(calculatorEngine.formatCodePtBr?.(12)).toBe('12');
-      expect(calculatorEngine.formatCodePtBr?.(1250)).toBe('1.250');
-      expect(calculatorEngine.formatCodePtBr?.(12.5)).toBe('12,5');
+      expect(calculatorEngine.formatCodePtBr?.(0)).toBe('0,00');
+      expect(calculatorEngine.formatCodePtBr?.(12)).toBe('12,00');
+      expect(calculatorEngine.formatCodePtBr?.(1250)).toBe('1.250,00');
+      expect(calculatorEngine.formatCodePtBr?.(12.5)).toBe('12,50');
       expect(calculatorEngine.formatCodePtBr?.(12.75)).toBe('12,75');
       expect(calculatorEngine.formatCodePtBr?.(0.05)).toBe('0,05');
-      expect(calculatorEngine.formatCodePtBr?.(1250.5)).toBe('1.250,5');
+      expect(calculatorEngine.formatCodePtBr?.(1250.5)).toBe('1.250,50');
 
-      expect(calculatorEngine.formatCodeSubtotalPtBr?.(12.1, 3)).toBe('36,3');
-      expect(calculatorEngine.formatCodeSubtotalPtBr?.(12.5, 2)).toBe('25');
+      expect(calculatorEngine.formatCodeSubtotalPtBr?.(12.1, 3)).toBe('36,30');
+      expect(calculatorEngine.formatCodeSubtotalPtBr?.(12.5, 2)).toBe('25,00');
       expect(calculatorEngine.formatCodeSubtotalPtBr?.(0.05, 3)).toBe('0,15');
       expect(
         calculatorEngine.formatCodeSubtotalPtBr?.(

@@ -21,10 +21,15 @@ const DECIMAL_CODE_REGEX = /^(\d+)(?:[.,](\d{1,2}))?$/;
 
 const HUNDREDTHS_TOLERANCE = 1e-6;
 const QUADRUPLED_CENTS_FACTOR = 4n; // (S_100 / 100) * 4 reais = S_100 * 4 centavos
-const PERCENT_57_NUMERATOR = 228n; // 57% de (4 * S_100) = (S_100 * 228) / 100 centavos
-const PERCENT_57_HALF_UP_BIAS = 50n;
-const PERCENT_57_DENOMINATOR = 100n;
+const CASH_43_PERCENT_NUMERATOR = 172n; // 43% de (4 * S_100) = (S_100 * 172) / 100 centavos
+const CASH_HALF_UP_BIAS = 50n;
+const CASH_PERCENT_DENOMINATOR = 100n;
 const PERCENT_50_CENTS_FACTOR = 2n; // 50% de (4 * S_100) = S_100 * 2 centavos
+
+const EMPTY_CALCULATED_SUMMARY: ReportSummary = {
+  ...EMPTY_REPORT_SUMMARY,
+  formattedCodesSum: '0,00',
+};
 
 function toValidCodeHundredths(code: number): number | null {
   if (typeof code !== 'number' || !Number.isFinite(code)) {
@@ -197,7 +202,7 @@ export function createCalculatorEngine(): CalculatorEngine {
 
     calculateReports(items: readonly CodeItem[]): ReportSummary {
       if (items.length === 0) {
-        return EMPTY_REPORT_SUMMARY;
+        return EMPTY_CALCULATED_SUMMARY;
       }
 
       let totalHundredthsBig = 0n;
@@ -215,23 +220,23 @@ export function createCalculatorEngine(): CalculatorEngine {
       }
 
       if (totalHundredthsBig === 0n) {
-        return EMPTY_REPORT_SUMMARY;
+        return EMPTY_CALCULATED_SUMMARY;
       }
 
       const quadrupledCentsBig = totalHundredthsBig * QUADRUPLED_CENTS_FACTOR;
-      const percent57CentsBig =
-        (totalHundredthsBig * PERCENT_57_NUMERATOR + PERCENT_57_HALF_UP_BIAS) /
-        PERCENT_57_DENOMINATOR;
+      const cashPercentCentsBig =
+        (totalHundredthsBig * CASH_43_PERCENT_NUMERATOR + CASH_HALF_UP_BIAS) /
+        CASH_PERCENT_DENOMINATOR;
       const percent50CentsBig = totalHundredthsBig * PERCENT_50_CENTS_FACTOR;
 
       return {
         codesSum: Number(totalHundredthsBig) / CALCULATOR_LIMITS.CODE_SCALE,
         quadrupledCents: Number(quadrupledCentsBig),
-        percent57Cents: Number(percent57CentsBig),
+        percent57Cents: Number(cashPercentCentsBig),
         percent50Cents: Number(percent50CentsBig),
         formattedCodesSum: formatHundredthsPtBr(totalHundredthsBig),
         formattedQuadrupled: formatBigIntCentsToBrl(quadrupledCentsBig),
-        formattedPercent57: formatBigIntCentsToBrl(percent57CentsBig),
+        formattedPercent57: formatBigIntCentsToBrl(cashPercentCentsBig),
         formattedPercent50: formatBigIntCentsToBrl(percent50CentsBig),
       };
     },
