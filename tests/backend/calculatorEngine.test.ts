@@ -1,33 +1,82 @@
 import { CALCULATOR_LIMITS, EMPTY_REPORT_SUMMARY, type CodeItem } from '../../src/contracts';
 import { calculatorEngine } from '../../src/domain';
 
-describe('calculatorEngine', () => {
+describe('calculatorEngine (v1.1 — códigos decimais e BigInt)', () => {
   describe('parsePositiveCode', () => {
-    it('rejeita entrada vazia ou apenas espaços', () => {
+    it('rejeita entrada vazia ou apenas espaços (EMPTY)', () => {
       expect(calculatorEngine.parsePositiveCode('')).toMatchObject({ ok: false, reason: 'EMPTY' });
-      expect(calculatorEngine.parsePositiveCode('   \t\n ')).toMatchObject({ ok: false, reason: 'EMPTY' });
+      expect(calculatorEngine.parsePositiveCode('   \t\n ')).toMatchObject({
+        ok: false,
+        reason: 'EMPTY',
+      });
     });
 
-    it('rejeita zero e números negativos', () => {
-      expect(calculatorEngine.parsePositiveCode('0')).toMatchObject({ ok: false, reason: 'NON_POSITIVE' });
-      expect(calculatorEngine.parsePositiveCode('0000')).toMatchObject({ ok: false, reason: 'NON_POSITIVE' });
-      expect(calculatorEngine.parsePositiveCode('-0')).toMatchObject({ ok: false, reason: 'NON_POSITIVE' });
-      expect(calculatorEngine.parsePositiveCode('-5')).toMatchObject({ ok: false, reason: 'NON_POSITIVE' });
-      expect(calculatorEngine.parsePositiveCode('  -42  ')).toMatchObject({ ok: false, reason: 'NON_POSITIVE' });
-    });
-
-    it('rejeita decimais, letras, sinais inválidos e símbolos', () => {
-      const invalidInputs = ['12.5', '12,5', 'abc', '10a', '-', '+', '+5', '1 2', '10#', 'R$10'];
-      for (const raw of invalidInputs) {
+    it('rejeita zero e números negativos inteiros ou decimais (NON_POSITIVE)', () => {
+      const nonPositiveInputs = [
+        '0',
+        '0000',
+        '0,0',
+        '0.00',
+        '00,00',
+        '0000000000000,00',
+        '-0',
+        '-5',
+        '-12,5',
+        '-0.01',
+        '  -42.75  ',
+      ];
+      for (const raw of nonPositiveInputs) {
         expect(calculatorEngine.parsePositiveCode(raw)).toMatchObject({
           ok: false,
-          reason: 'NOT_AN_INTEGER',
+          reason: 'NON_POSITIVE',
         });
       }
     });
 
-    it('rejeita códigos acima do limite máximo', () => {
+    it('rejeita números com mais de 2 casas decimais (TOO_MANY_DECIMALS)', () => {
+      const tooManyDecimals = ['12,345', '0.001', '1.250', '99,9999', '0,000'];
+      for (const raw of tooManyDecimals) {
+        expect(calculatorEngine.parsePositiveCode(raw)).toMatchObject({
+          ok: false,
+          reason: 'TOO_MANY_DECIMALS',
+        });
+      }
+    });
+
+    it('rejeita letras, símbolos, múltiplos separadores e formatos inválidos (INVALID_FORMAT)', () => {
+      const invalidInputs = [
+        'abc',
+        '10a',
+        '12,',
+        '12.',
+        ',5',
+        '.5',
+        '1.2.3',
+        '1,2,3',
+        '1.234,56',
+        '+5',
+        '+12,5',
+        '-',
+        '+',
+        '1 2',
+        '10#',
+        'R$10',
+        '1e5',
+      ];
+      for (const raw of invalidInputs) {
+        expect(calculatorEngine.parsePositiveCode(raw)).toMatchObject({
+          ok: false,
+          reason: 'INVALID_FORMAT',
+        });
+      }
+    });
+
+    it('rejeita códigos acima do limite máximo (EXCEEDS_MAX_LIMIT)', () => {
       expect(calculatorEngine.parsePositiveCode('1000000000')).toMatchObject({
+        ok: false,
+        reason: 'EXCEEDS_MAX_LIMIT',
+      });
+      expect(calculatorEngine.parsePositiveCode('1000000000,00')).toMatchObject({
         ok: false,
         reason: 'EXCEEDS_MAX_LIMIT',
       });
@@ -37,83 +86,108 @@ describe('calculatorEngine', () => {
       });
     });
 
-    it('aceita inteiros positivos válidos e remove zeros à esquerda e espaços', () => {
+    it('aceita inteiros e decimais positivos com . ou , normalizando equivalentes em centésimos', () => {
       expect(calculatorEngine.parsePositiveCode('1')).toEqual({ ok: true, code: 1 });
-      expect(calculatorEngine.parsePositiveCode('25')).toEqual({ ok: true, code: 25 });
       expect(calculatorEngine.parsePositiveCode('007')).toEqual({ ok: true, code: 7 });
       expect(calculatorEngine.parsePositiveCode('  0042  ')).toEqual({ ok: true, code: 42 });
-      expect(calculatorEngine.parsePositiveCode('999999999')).toEqual({ ok: true, code: 999_999_999 });
+      expect(calculatorEngine.parsePositiveCode('12,0')).toEqual({ ok: true, code: 12 });
+      expect(calculatorEngine.parsePositiveCode('12.00')).toEqual({ ok: true, code: 12 });
+      expect(calculatorEngine.parsePositiveCode('12.5')).toEqual({ ok: true, code: 12.5 });
+      expect(calculatorEngine.parsePositiveCode('12,5')).toEqual({ ok: true, code: 12.5 });
+      expect(calculatorEngine.parsePositiveCode('12.50')).toEqual({ ok: true, code: 12.5 });
+      expect(calculatorEngine.parsePositiveCode('12,50')).toEqual({ ok: true, code: 12.5 });
+      expect(calculatorEngine.parsePositiveCode('012,50')).toEqual({ ok: true, code: 12.5 });
+      expect(calculatorEngine.parsePositiveCode('12,75')).toEqual({ ok: true, code: 12.75 });
+      expect(calculatorEngine.parsePositiveCode('0,50')).toEqual({ ok: true, code: 0.5 });
+      expect(calculatorEngine.parsePositiveCode('0.01')).toEqual({ ok: true, code: 0.01 });
+      expect(calculatorEngine.parsePositiveCode('0,01')).toEqual({ ok: true, code: 0.01 });
+      expect(calculatorEngine.parsePositiveCode('999999999,99')).toEqual({
+        ok: true,
+        code: CALCULATOR_LIMITS.MAX_DECIMAL_CODE_VALUE,
+      });
     });
   });
 
-  describe('empilhamento e controle de quantidade', () => {
-    it('insere novo código no topo da pilha de forma imutável', () => {
+  describe('empilhamento e controle de quantidade com códigos decimais', () => {
+    it('insere novo código decimal no topo da pilha de forma imutável', () => {
       const initial: CodeItem[] = [{ code: 120, quantity: 1 }];
-      const next = calculatorEngine.addOrIncrementCode(initial, 250);
+      const next = calculatorEngine.addOrIncrementCode(initial, 12.5);
 
       expect(next).toEqual([
-        { code: 250, quantity: 1 },
+        { code: 12.5, quantity: 1 },
         { code: 120, quantity: 1 },
       ]);
-      // Não muta entrada original
       expect(initial).toEqual([{ code: 120, quantity: 1 }]);
     });
 
-    it('soma +1 na quantidade de código repetido mantendo sua posição na pilha', () => {
-      const initial: CodeItem[] = [
-        { code: 300, quantity: 1 },
-        { code: 200, quantity: 2 },
-        { code: 100, quantity: 1 },
-      ];
+    it('deduplica 12.5 e 12,50 somando +1 e mantendo a posição original na pilha', () => {
+      const parsedFirst = calculatorEngine.parsePositiveCode('12.5');
+      const parsedSecond = calculatorEngine.parsePositiveCode('12,50');
+      expect(parsedFirst.ok && parsedSecond.ok).toBe(true);
+      if (!parsedFirst.ok || !parsedSecond.ok) {
+        return;
+      }
 
-      const next = calculatorEngine.addOrIncrementCode(initial, 100);
-      expect(next).toEqual([
-        { code: 300, quantity: 1 },
-        { code: 200, quantity: 2 },
-        { code: 100, quantity: 2 },
+      let stack: CodeItem[] = [];
+      stack = calculatorEngine.addOrIncrementCode(stack, 100);
+      stack = calculatorEngine.addOrIncrementCode(stack, parsedFirst.code);
+      stack = calculatorEngine.addOrIncrementCode(stack, 200);
+      stack = calculatorEngine.addOrIncrementCode(stack, parsedSecond.code);
+
+      expect(stack).toEqual([
+        { code: 200, quantity: 1 },
+        { code: 12.5, quantity: 2 },
+        { code: 100, quantity: 1 },
       ]);
-      expect(initial[2]?.quantity).toBe(1);
+    });
+
+    it('ignora códigos inválidos (<= 0, > limite ou 3+ casas decimais) em addOrIncrementCode', () => {
+      const initial: CodeItem[] = [{ code: 12.5, quantity: 1 }];
+      expect(calculatorEngine.addOrIncrementCode(initial, 0)).toEqual(initial);
+      expect(calculatorEngine.addOrIncrementCode(initial, -1)).toEqual(initial);
+      expect(calculatorEngine.addOrIncrementCode(initial, 12.345)).toEqual(initial);
+      expect(calculatorEngine.addOrIncrementCode(initial, 1_000_000_000)).toEqual(initial);
     });
 
     it('respeita MAX_ITEM_QUANTITY ao incrementar', () => {
-      const initial: CodeItem[] = [{ code: 10, quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY }];
-      expect(calculatorEngine.addOrIncrementCode(initial, 10)).toEqual([
-        { code: 10, quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY },
+      const initial: CodeItem[] = [{ code: 12.5, quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY }];
+      expect(calculatorEngine.addOrIncrementCode(initial, 12.5)).toEqual([
+        { code: 12.5, quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY },
       ]);
-      expect(calculatorEngine.incrementQuantity(initial, 10)).toEqual([
-        { code: 10, quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY },
+      expect(calculatorEngine.incrementQuantity(initial, 12.5)).toEqual([
+        { code: 12.5, quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY },
       ]);
     });
 
     it('incrementQuantity soma +1 no item alvo e mantém inalterado se código não existir', () => {
       const initial: CodeItem[] = [
-        { code: 50, quantity: 1 },
-        { code: 20, quantity: 3 },
+        { code: 50.25, quantity: 1 },
+        { code: 12.5, quantity: 3 },
       ];
-      expect(calculatorEngine.incrementQuantity(initial, 20)).toEqual([
-        { code: 50, quantity: 1 },
-        { code: 20, quantity: 4 },
+      expect(calculatorEngine.incrementQuantity(initial, 12.5)).toEqual([
+        { code: 50.25, quantity: 1 },
+        { code: 12.5, quantity: 4 },
       ]);
       expect(calculatorEngine.incrementQuantity(initial, 999)).toEqual(initial);
     });
 
     it('decrementQuantity subtrai -1 e remove o item automaticamente ao chegar a zero', () => {
       const initial: CodeItem[] = [
-        { code: 50, quantity: 2 },
-        { code: 20, quantity: 1 },
+        { code: 50.5, quantity: 2 },
+        { code: 0.01, quantity: 1 },
       ];
 
-      const afterFirst = calculatorEngine.decrementQuantity(initial, 50);
+      const afterFirst = calculatorEngine.decrementQuantity(initial, 50.5);
       expect(afterFirst).toEqual([
-        { code: 50, quantity: 1 },
-        { code: 20, quantity: 1 },
+        { code: 50.5, quantity: 1 },
+        { code: 0.01, quantity: 1 },
       ]);
 
-      const afterRemoving20 = calculatorEngine.decrementQuantity(afterFirst, 20);
-      expect(afterRemoving20).toEqual([{ code: 50, quantity: 1 }]);
+      const afterRemovingMin = calculatorEngine.decrementQuantity(afterFirst, 0.01);
+      expect(afterRemovingMin).toEqual([{ code: 50.5, quantity: 1 }]);
 
-      const afterRemoving50 = calculatorEngine.decrementQuantity(afterRemoving20, 50);
-      expect(afterRemoving50).toEqual([]);
+      const afterRemovingAll = calculatorEngine.decrementQuantity(afterRemovingMin, 50.5);
+      expect(afterRemovingAll).toEqual([]);
     });
 
     it('clearAll retorna pilha vazia', () => {
@@ -121,25 +195,12 @@ describe('calculatorEngine', () => {
     });
   });
 
-  describe('calculateReports e formatação pt-BR (vetores oficiais e precisão inteira)', () => {
-    it('retorna EMPTY_REPORT_SUMMARY para pilha vazia', () => {
+  describe('calculateReports e formatação pt-BR (10 vetores oficiais v1.1 + half-up)', () => {
+    it('vetor 1: pilha vazia retorna EMPTY_REPORT_SUMMARY', () => {
       expect(calculatorEngine.calculateReports([])).toEqual(EMPTY_REPORT_SUMMARY);
     });
 
-    it('calcula exatamente os vetores oficiais da arquitetura', () => {
-      // [1 x 1]
-      expect(calculatorEngine.calculateReports([{ code: 1, quantity: 1 }])).toEqual({
-        codesSum: 1,
-        quadrupledCents: 400,
-        percent57Cents: 228,
-        percent50Cents: 200,
-        formattedCodesSum: '1',
-        formattedQuadrupled: 'R$ 4,00',
-        formattedPercent57: 'R$ 2,28',
-        formattedPercent50: 'R$ 2,00',
-      });
-
-      // [7 x 1] — caso clássico de erro IEEE-754 (7 * 4 * 0.57 = 15.959999999999999)
+    it('vetor 2: [7 x 1] (compatibilidade v1.0 IEEE-754)', () => {
       expect(calculatorEngine.calculateReports([{ code: 7, quantity: 1 }])).toEqual({
         codesSum: 7,
         quadrupledCents: 2800,
@@ -150,41 +211,113 @@ describe('calculatorEngine', () => {
         formattedPercent57: 'R$ 15,96',
         formattedPercent50: 'R$ 14,00',
       });
+    });
 
-      // [250 x 2, 750 x 1] -> S = 1250
-      expect(
-        calculatorEngine.calculateReports([
-          { code: 250, quantity: 2 },
-          { code: 750, quantity: 1 },
-        ])
-      ).toEqual({
-        codesSum: 1250,
-        quadrupledCents: 500_000,
-        percent57Cents: 285_000,
-        percent50Cents: 250_000,
-        formattedCodesSum: '1.250',
-        formattedQuadrupled: 'R$ 5.000,00',
-        formattedPercent57: 'R$ 2.850,00',
-        formattedPercent50: 'R$ 2.500,00',
+    it('vetor 3: [12.5 x 1]', () => {
+      expect(calculatorEngine.calculateReports([{ code: 12.5, quantity: 1 }])).toEqual({
+        codesSum: 12.5,
+        quadrupledCents: 5000,
+        percent57Cents: 2850,
+        percent50Cents: 2500,
+        formattedCodesSum: '12,5',
+        formattedQuadrupled: 'R$ 50,00',
+        formattedPercent57: 'R$ 28,50',
+        formattedPercent50: 'R$ 25,00',
       });
     });
 
-    it('mantém precisão exata em somas grandes e usa espaço ASCII 0x20 (nunca NBSP)', () => {
-      const summary = calculatorEngine.calculateReports([
-        { code: 999_999, quantity: 100 },
-        { code: 19, quantity: 1 },
-      ]);
-      // S = 99.999.919
-      expect(summary.codesSum).toBe(99_999_919);
-      expect(summary.quadrupledCents).toBe(99_999_919 * 400);
-      expect(summary.percent57Cents).toBe(99_999_919 * 228);
-      expect(summary.percent50Cents).toBe(99_999_919 * 200);
-      expect(summary.formattedCodesSum).toBe('99.999.919');
-      expect(summary.formattedQuadrupled).toBe('R$ 399.999.676,00');
-      expect(summary.formattedPercent57).toBe('R$ 227.999.815,32');
-      expect(summary.formattedPercent50).toBe('R$ 199.999.838,00');
+    it('vetor 4: ["12.5" + "12,50"] -> [12.5 x 2] exibe Códigos como inteiro limpo "25"', () => {
+      expect(calculatorEngine.calculateReports([{ code: 12.5, quantity: 2 }])).toEqual({
+        codesSum: 25,
+        quadrupledCents: 10000,
+        percent57Cents: 5700,
+        percent50Cents: 5000,
+        formattedCodesSum: '25',
+        formattedQuadrupled: 'R$ 100,00',
+        formattedPercent57: 'R$ 57,00',
+        formattedPercent50: 'R$ 50,00',
+      });
+    });
 
-      // Relatório 1 nunca contém R$; relatórios 2..4 usam espaço ASCII 0x20 e nunca \u00A0
+    it('vetor 5: [12.75 x 1]', () => {
+      expect(calculatorEngine.calculateReports([{ code: 12.75, quantity: 1 }])).toEqual({
+        codesSum: 12.75,
+        quadrupledCents: 5100,
+        percent57Cents: 2907,
+        percent50Cents: 2550,
+        formattedCodesSum: '12,75',
+        formattedQuadrupled: 'R$ 51,00',
+        formattedPercent57: 'R$ 29,07',
+        formattedPercent50: 'R$ 25,50',
+      });
+    });
+
+    it('vetor 6: [0.5 x 1]', () => {
+      expect(calculatorEngine.calculateReports([{ code: 0.5, quantity: 1 }])).toEqual({
+        codesSum: 0.5,
+        quadrupledCents: 200,
+        percent57Cents: 114,
+        percent50Cents: 100,
+        formattedCodesSum: '0,5',
+        formattedQuadrupled: 'R$ 2,00',
+        formattedPercent57: 'R$ 1,14',
+        formattedPercent50: 'R$ 1,00',
+      });
+    });
+
+    it('vetor 7: [0.1 x 1] aplica arredondamento half-up em À Vista (22,8 -> 23 centavos)', () => {
+      expect(calculatorEngine.calculateReports([{ code: 0.1, quantity: 1 }])).toEqual({
+        codesSum: 0.1,
+        quadrupledCents: 40,
+        percent57Cents: 23,
+        percent50Cents: 20,
+        formattedCodesSum: '0,1',
+        formattedQuadrupled: 'R$ 0,40',
+        formattedPercent57: 'R$ 0,23',
+        formattedPercent50: 'R$ 0,20',
+      });
+    });
+
+    it('vetor 8: [0.01 x 1] aplica arredondamento half-up em À Vista (2,28 -> 2 centavos)', () => {
+      expect(calculatorEngine.calculateReports([{ code: 0.01, quantity: 1 }])).toEqual({
+        codesSum: 0.01,
+        quadrupledCents: 4,
+        percent57Cents: 2,
+        percent50Cents: 2,
+        formattedCodesSum: '0,01',
+        formattedQuadrupled: 'R$ 0,04',
+        formattedPercent57: 'R$ 0,02',
+        formattedPercent50: 'R$ 0,02',
+      });
+    });
+
+    it('vetor 9: [12.1 x 3] evita erro de ponto flutuante (36.300000000000004)', () => {
+      expect(calculatorEngine.calculateReports([{ code: 12.1, quantity: 3 }])).toEqual({
+        codesSum: 36.3,
+        quadrupledCents: 14520,
+        percent57Cents: 8276,
+        percent50Cents: 7260,
+        formattedCodesSum: '36,3',
+        formattedQuadrupled: 'R$ 145,20',
+        formattedPercent57: 'R$ 82,76',
+        formattedPercent50: 'R$ 72,60',
+      });
+    });
+
+    it('vetor 10: [999_999_999.99 x 999_999] preserva precisão exata em BigInt no limite extremo', () => {
+      // 99_999_999_999n * 999_999n = 99_999_899_999_000_001n
+      const summary = calculatorEngine.calculateReports([
+        {
+          code: CALCULATOR_LIMITS.MAX_DECIMAL_CODE_VALUE,
+          quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY,
+        },
+      ]);
+
+      expect(summary.formattedCodesSum).toBe('999.998.999.990.000,01');
+      expect(summary.formattedQuadrupled).toBe('R$ 3.999.995.999.960.000,04');
+      expect(summary.formattedPercent57).toBe('R$ 2.279.997.719.977.200,02');
+      expect(summary.formattedPercent50).toBe('R$ 1.999.997.999.980.000,02');
+
       expect(summary.formattedCodesSum).not.toContain('R$');
       for (const brl of [
         summary.formattedQuadrupled,
@@ -197,23 +330,42 @@ describe('calculatorEngine', () => {
       }
     });
 
-    it('preserva precisão exata de centavos via BigInt no limite extremo de CALCULATOR_LIMITS', () => {
-      // S = 999_999_999 * 999_999 = 999_998_999_000_001
-      // S * 400 = 399_999_599_600_000_400 (acima de Number.MAX_SAFE_INTEGER)
-      // S * 228 = 227_999_771_772_000_228 (evita erro de 8 centavos do IEEE-754)
-      // S * 200 = 199_999_799_800_000_200
-      const summary = calculatorEngine.calculateReports([
-        {
-          code: CALCULATOR_LIMITS.MAX_CODE_VALUE,
-          quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY,
-        },
-      ]);
+    it('valida casos adicionais de arredondamento half-up em À Vista (57%)', () => {
+      // 0.03 -> 3 * 228 = 684 -> 6,84 centavos -> 7 centavos
+      expect(calculatorEngine.calculateReports([{ code: 0.03, quantity: 1 }]).percent57Cents).toBe(
+        7
+      );
+      // 0.13 -> 13 * 228 = 2964 -> 29,64 centavos -> 30 centavos
+      expect(calculatorEngine.calculateReports([{ code: 0.13, quantity: 1 }]).percent57Cents).toBe(
+        30
+      );
+      // 0.19 -> 19 * 228 = 4332 -> 43,32 centavos -> 43 centavos
+      expect(calculatorEngine.calculateReports([{ code: 0.19, quantity: 1 }]).percent57Cents).toBe(
+        43
+      );
+    });
 
-      expect(summary.codesSum).toBe(999_998_999_000_001);
-      expect(summary.formattedCodesSum).toBe('999.998.999.000.001');
-      expect(summary.formattedQuadrupled).toBe('R$ 3.999.995.996.000.004,00');
-      expect(summary.formattedPercent57).toBe('R$ 2.279.997.717.720.002,28');
-      expect(summary.formattedPercent50).toBe('R$ 1.999.997.998.000.002,00');
+    it('implementa formatCodePtBr e formatCodeSubtotalPtBr com precisão BigInt', () => {
+      expect(calculatorEngine.formatCodePtBr).toBeDefined();
+      expect(calculatorEngine.formatCodeSubtotalPtBr).toBeDefined();
+
+      expect(calculatorEngine.formatCodePtBr?.(0)).toBe('0');
+      expect(calculatorEngine.formatCodePtBr?.(12)).toBe('12');
+      expect(calculatorEngine.formatCodePtBr?.(1250)).toBe('1.250');
+      expect(calculatorEngine.formatCodePtBr?.(12.5)).toBe('12,5');
+      expect(calculatorEngine.formatCodePtBr?.(12.75)).toBe('12,75');
+      expect(calculatorEngine.formatCodePtBr?.(0.05)).toBe('0,05');
+      expect(calculatorEngine.formatCodePtBr?.(1250.5)).toBe('1.250,5');
+
+      expect(calculatorEngine.formatCodeSubtotalPtBr?.(12.1, 3)).toBe('36,3');
+      expect(calculatorEngine.formatCodeSubtotalPtBr?.(12.5, 2)).toBe('25');
+      expect(calculatorEngine.formatCodeSubtotalPtBr?.(0.05, 3)).toBe('0,15');
+      expect(
+        calculatorEngine.formatCodeSubtotalPtBr?.(
+          CALCULATOR_LIMITS.MAX_DECIMAL_CODE_VALUE,
+          CALCULATOR_LIMITS.MAX_ITEM_QUANTITY
+        )
+      ).toBe('999.998.999.990.000,01');
     });
 
     it('formata inteiros e centavos isoladamente em pt-BR', () => {
