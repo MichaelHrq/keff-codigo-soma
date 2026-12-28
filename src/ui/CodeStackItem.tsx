@@ -18,12 +18,17 @@ export function CodeStackItem({
   onIncrement,
   onDecrement,
 }: CodeStackItemProps): React.JSX.Element {
+  const subtotalDisplay =
+    item.quantity > 1
+      ? `${formattedCode} × ${item.quantity} = ${formattedSubtotal}`
+      : `Subtotal: ${formattedSubtotal}`;
+
   return (
     <View style={styles.card} testID={`stack-item-${item.code}`}>
       <View style={styles.info}>
         <Text style={styles.codeLabel}>Código {formattedCode}</Text>
         <Text style={styles.subtotalText} testID={`subtotal-${item.code}`}>
-          Subtotal: {formattedSubtotal}
+          {subtotalDisplay}
         </Text>
       </View>
 
