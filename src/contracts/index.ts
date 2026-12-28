@@ -1,6 +1,7 @@
 export {
   CALCULATOR_LIMITS,
   EMPTY_REPORT_SUMMARY,
+  REPORT_LABELS,
   type CalculatorEngine,
   type CodeItem,
   type CodeValidationErrorReason,

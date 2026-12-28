@@ -2,8 +2,9 @@
   "expo": {
     "name": "KEFF Código Soma",
     "slug": "keff-codigo-soma",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -11,8 +12,16 @@
     },
     "android": {
       "package": "com.michaelhrq.keffcodigosoma",
-      "versionCode": 1,
-      "predictiveBackGestureEnabled": false
+      "versionCode": 2,
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#171C53",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }
