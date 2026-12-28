@@ -168,4 +168,94 @@ describe('CalculatorScreen (Issue #3)', () => {
     });
     expect(screen.getByTestId('empty-stack-state')).toBeTruthy();
   });
+
+  it('blocks input and submission while hydrating so cached session is never overwritten', async () => {
+    const engine = createFakeCalculatorEngine();
+    const cache = createFakeCacheRepository([]);
+    let resolveLoad: ((items: { code: number; quantity: number }[]) => void) | undefined;
+
+    cache.loadLastSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        })
+    );
+
+    const screen = await render(
+      <CalculatorScreen engine={engine} cacheRepository={cache} />
+    );
+
+    const input = screen.getByTestId('code-input');
+    const addButton = screen.getByTestId('add-code-button');
+
+    expect(screen.getByTestId('hydrating-indicator')).toBeTruthy();
+    expect(input.props.editable).toBe(false);
+    expect(addButton.props.accessibilityState?.disabled).toBe(true);
+
+    // Tentativa de envio enquanto hidrata não altera a pilha nem grava no cache
+    await fireEvent(input, 'submitEditing');
+    expect(cache.saveLastSession).not.toHaveBeenCalled();
+
+    // Conclui hidratação e garante que a sessão salva foi restaurada integralmente
+    resolveLoad?.([{ code: 300, quantity: 2 }]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stack-item-300')).toBeTruthy();
+    });
+    expect(screen.getByTestId('code-input').props.editable).toBe(true);
+    expect(screen.getByTestId('add-code-button').props.accessibilityState?.disabled).toBe(false);
+    expect(screen.getByTestId('report-codes-sum').props.children).toBe('600');
+  });
+
+  it('serializes saveLastSession and clearLastSession sequentially so stale save never overwrites clear', async () => {
+    const engine = createFakeCalculatorEngine();
+    const cache = createFakeCacheRepository([]);
+    const events: string[] = [];
+    let resolvePendingSave: (() => void) | undefined;
+
+    cache.saveLastSession.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          events.push('save:start');
+          resolvePendingSave = () => {
+            events.push('save:end');
+            resolve();
+          };
+        })
+    );
+    cache.clearLastSession.mockImplementationOnce(async () => {
+      events.push('clear:run');
+    });
+
+    const screen = await render(
+      <CalculatorScreen engine={engine} cacheRepository={cache} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('empty-stack-state')).toBeTruthy();
+    });
+
+    // Dispara gravação lenta
+    await fireEvent.changeText(screen.getByTestId('code-input'), '150');
+    await fireEvent.press(screen.getByTestId('add-code-button'));
+
+    await waitFor(() => {
+      expect(events).toEqual(['save:start']);
+    });
+
+    // Usuário toca em Limpar tudo antes da gravação anterior terminar
+    await fireEvent.press(screen.getByTestId('clear-all-button'));
+
+    // clearLastSession deve aguardar saveLastSession terminar
+    expect(cache.clearLastSession).not.toHaveBeenCalled();
+    expect(events).toEqual(['save:start']);
+
+    // Resolve a gravação pendente e verifica que clearLastSession roda na sequência
+    resolvePendingSave?.();
+
+    await waitFor(() => {
+      expect(events).toEqual(['save:start', 'save:end', 'clear:run']);
+    });
+    expect(cache.clearLastSession).toHaveBeenCalledTimes(1);
+  });
 });
