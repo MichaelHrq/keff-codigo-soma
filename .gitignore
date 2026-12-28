@@ -10,7 +10,9 @@ expo-env.d.ts
 # Testes e cobertura
 coverage/
 
-# Nativo / builds locais
+# Nativo / builds locais (pastas geradas sob demanda via expo prebuild)
+/android/
+/ios/
 *.orig.*
 *.jks
 *.p8
