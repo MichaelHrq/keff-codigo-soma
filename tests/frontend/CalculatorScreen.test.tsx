@@ -1,17 +1,24 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
+import { REPORT_LABELS } from '../../src/contracts';
 import { CalculatorScreen } from '../../src/ui/CalculatorScreen';
-import { sanitizeNumericCodeInput } from '../../src/ui/useCalculatorSession';
+import { sanitizeCodeInput } from '../../src/ui/useCalculatorSession';
 import { createFakeCacheRepository, createFakeCalculatorEngine } from './fakes';
 
-describe('CalculatorScreen (Issue #3)', () => {
-  it('sanitizes numeric input keeping only ASCII digits 0-9 up to 9 digits', () => {
-    expect(sanitizeNumericCodeInput('abc12.5,-34!')).toBe('12534');
-    expect(sanitizeNumericCodeInput('1234567890123')).toBe('123456789');
+describe('CalculatorScreen (v1.1 - Issue #14)', () => {
+  it('sanitizes decimal input allowing digits 0-9, at most one separator (. or ,), 9 integer digits and 2 decimals', () => {
+    expect(sanitizeCodeInput('abc12,5x')).toBe('12,5');
+    expect(sanitizeCodeInput('12.75')).toBe('12.75');
+    expect(sanitizeCodeInput('12,345')).toBe('12,34');
+    expect(sanitizeCodeInput('12.5.6')).toBe('12.56');
+    expect(sanitizeCodeInput('12,5.6')).toBe('12,56');
+    expect(sanitizeCodeInput(',5')).toBe('0,5');
+    expect(sanitizeCodeInput('.25')).toBe('0.25');
+    expect(sanitizeCodeInput('1234567890,567')).toBe('123456789,56');
   });
 
-  it('hydrates cached session on mount without overwriting cache and renders 4 reports', async () => {
+  it('displays the 4 commercial report labels from REPORT_LABELS and hydrates cached session', async () => {
     const engine = createFakeCalculatorEngine();
     const cache = createFakeCacheRepository([
       { code: 250, quantity: 2 },
@@ -30,7 +37,13 @@ describe('CalculatorScreen (Issue #3)', () => {
     expect(cache.loadLastSession).toHaveBeenCalledTimes(1);
     expect(cache.saveLastSession).not.toHaveBeenCalled();
 
-    // Relatório 1 sem R$, relatórios 2, 3 e 4 em R$
+    // Novos nomes oficiais dos 4 relatórios
+    expect(screen.getByText(REPORT_LABELS.CODES_SUM)).toBeTruthy();
+    expect(screen.getByText(REPORT_LABELS.QUADRUPLED_TOTAL)).toBeTruthy();
+    expect(screen.getByText(REPORT_LABELS.PERCENT_57_CASH)).toBeTruthy();
+    expect(screen.getByText(REPORT_LABELS.PERCENT_50_CREDIT_CARD)).toBeTruthy();
+
+    // Relatório 1 (Códigos) sem R$, demais em R$
     expect(screen.getByTestId('report-codes-sum').props.children).toBe('1.250');
     expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 5.000,00');
     expect(screen.getByTestId('report-percent-57').props.children).toBe('R$ 2.850,00');
@@ -38,7 +51,7 @@ describe('CalculatorScreen (Issue #3)', () => {
     expect(screen.getByTestId('subtotal-250').props.children.join('')).toBe('Subtotal: 500');
   });
 
-  it('renders empty state and disables Clear All when stack is empty', async () => {
+  it('renders empty state, decimal-pad keyboard and disables Clear All when stack is empty', async () => {
     const engine = createFakeCalculatorEngine();
     const cache = createFakeCacheRepository([]);
 
@@ -50,6 +63,7 @@ describe('CalculatorScreen (Issue #3)', () => {
       expect(screen.getByTestId('empty-stack-state')).toBeTruthy();
     });
 
+    expect(screen.getByTestId('code-input').props.keyboardType).toBe('decimal-pad');
     const clearButton = screen.getByTestId('clear-all-button');
     expect(clearButton.props.accessibilityState?.disabled).toBe(true);
     expect(screen.getByTestId('report-codes-sum').props.children).toBe('0');
@@ -58,7 +72,7 @@ describe('CalculatorScreen (Issue #3)', () => {
     expect(screen.getByTestId('report-percent-50').props.children).toBe('R$ 0,00');
   });
 
-  it('adds codes, filters non-digits, shows error for invalid input, and increments repeated codes', async () => {
+  it('accepts decimal codes with dot and comma, deduplicates 12.5 + 12,50, and formats stack items cleanly', async () => {
     const engine = createFakeCalculatorEngine();
     const cache = createFakeCacheRepository([]);
 
@@ -73,78 +87,117 @@ describe('CalculatorScreen (Issue #3)', () => {
     const input = screen.getByTestId('code-input');
     const addButton = screen.getByTestId('add-code-button');
 
-    // Tentativa vazia exibe feedback amigável
-    await fireEvent.press(addButton);
-    expect(screen.getByTestId('input-error')).toBeTruthy();
-    expect(cache.saveLastSession).not.toHaveBeenCalled();
-
-    // Letras e símbolos são removidos; "0" é rejeitado pela validação
-    await fireEvent.changeText(input, 'abc0.,-');
-    expect(input.props.value).toBe('0');
-    await fireEvent.press(addButton);
-    expect(screen.getByTestId('input-error').props.children).toBe(
-      'O código deve ser um número maior que zero.'
-    );
-
-    // Adiciona código 7 (vetor clássico IEEE-754: 7 * 4 * 57% = R$ 15,96)
-    await fireEvent.changeText(input, '7x');
-    expect(input.props.value).toBe('7');
+    // Adiciona 12.5 via ponto
+    await fireEvent.changeText(input, '12.5');
+    expect(input.props.value).toBe('12.5');
     await fireEvent.press(addButton);
 
     expect(input.props.value).toBe('');
-    expect(screen.queryByTestId('input-error')).toBeNull();
-    expect(screen.getByTestId('quantity-7').props.children).toBe(1);
-    expect(screen.getByTestId('report-codes-sum').props.children).toBe('7');
-    expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 28,00');
-    expect(screen.getByTestId('report-percent-57').props.children).toBe('R$ 15,96');
-    expect(screen.getByTestId('report-percent-50').props.children).toBe('R$ 14,00');
-    expect(cache.saveLastSession).toHaveBeenLastCalledWith([{ code: 7, quantity: 1 }]);
+    expect(screen.getByTestId('stack-item-12.5')).toBeTruthy();
+    expect(screen.getByText('Código 12,5')).toBeTruthy();
+    expect(screen.getByTestId('quantity-12.5').props.children).toBe(1);
+    expect(screen.getByTestId('subtotal-12.5').props.children.join('')).toBe('Subtotal: 12,5');
+    expect(screen.getByTestId('report-codes-sum').props.children).toBe('12,5');
+    expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 50,00');
+    expect(screen.getByTestId('report-percent-57').props.children).toBe('R$ 28,50');
+    expect(screen.getByTestId('report-percent-50').props.children).toBe('R$ 25,00');
 
-    // Código repetido via submitEditing incrementa quantidade sem duplicar linha
-    await fireEvent.changeText(input, '7');
+    // Adiciona 12,50 via vírgula -> deduplica no mesmo item (12.5 x 2 = 25)
+    await fireEvent.changeText(input, '12,50');
     await fireEvent(input, 'submitEditing');
 
-    expect(screen.getByTestId('quantity-7').props.children).toBe(2);
-    expect(screen.getByTestId('report-codes-sum').props.children).toBe('14');
-    expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 56,00');
-    expect(cache.saveLastSession).toHaveBeenLastCalledWith([{ code: 7, quantity: 2 }]);
+    expect(screen.getByTestId('quantity-12.5').props.children).toBe(2);
+    expect(screen.getByTestId('subtotal-12.5').props.children.join('')).toBe('Subtotal: 25');
+    expect(screen.getByTestId('report-codes-sum').props.children).toBe('25');
+    expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 100,00');
+    expect(screen.getByTestId('report-percent-57').props.children).toBe('R$ 57,00');
+    expect(screen.getByTestId('report-percent-50').props.children).toBe('R$ 50,00');
+    expect(cache.saveLastSession).toHaveBeenLastCalledWith([{ code: 12.5, quantity: 2 }]);
+
+    // Adiciona 12,75 (2 casas decimais) e verifica exibição decimal exata na pilha
+    await fireEvent.changeText(input, '12,759');
+    // Mais de 2 casas decimais é bloqueado na digitação
+    expect(input.props.value).toBe('12,75');
+    await fireEvent.press(addButton);
+
+    expect(screen.getByText('Código 12,75')).toBeTruthy();
+    expect(screen.getByTestId('subtotal-12.75').props.children.join('')).toBe('Subtotal: 12,75');
+    expect(screen.getByTestId('report-codes-sum').props.children).toBe('37,75');
   });
 
-  it('increments with +, decrements with - removing item at zero, and clears everything on Limpar tudo', async () => {
+  it('shows friendly validation feedback for empty, zero, and trailing separator inputs', async () => {
     const engine = createFakeCalculatorEngine();
-    const cache = createFakeCacheRepository([{ code: 100, quantity: 1 }]);
+    const cache = createFakeCacheRepository([]);
 
     const screen = await render(
       <CalculatorScreen engine={engine} cacheRepository={cache} />
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('stack-item-100')).toBeTruthy();
+      expect(screen.getByTestId('empty-stack-state')).toBeTruthy();
     });
 
-    // + aumenta para 2
-    await fireEvent.press(screen.getByTestId('increment-100'));
-    expect(screen.getByTestId('quantity-100').props.children).toBe(2);
-    expect(screen.getByTestId('report-codes-sum').props.children).toBe('200');
-    expect(cache.saveLastSession).toHaveBeenLastCalledWith([{ code: 100, quantity: 2 }]);
+    const input = screen.getByTestId('code-input');
+    const addButton = screen.getByTestId('add-code-button');
 
-    // Adiciona outro item (50) e depois decrementa até 0 para remover
+    // Tentativa vazia
+    await fireEvent.press(addButton);
+    expect(screen.getByTestId('input-error').props.children).toBe(
+      'Informe um código numérico positivo.'
+    );
+
+    // Zero com decimais
+    await fireEvent.changeText(input, '0,00');
+    await fireEvent.press(addButton);
+    expect(screen.getByTestId('input-error').props.children).toBe(
+      'O código deve ser maior que zero.'
+    );
+
+    // Separador sem dígitos após vírgula
+    await fireEvent.changeText(input, '12,');
+    await fireEvent.press(addButton);
+    expect(screen.getByTestId('input-error').props.children).toBe(
+      'Digite um número válido com até 2 casas decimais (ex.: 250 ou 12,5).'
+    );
+    expect(cache.saveLastSession).not.toHaveBeenCalled();
+  });
+
+  it('increments with +, decrements with - removing item at zero, and clears everything on Limpar tudo', async () => {
+    const engine = createFakeCalculatorEngine();
+    const cache = createFakeCacheRepository([{ code: 12.1, quantity: 2 }]);
+
+    const screen = await render(
+      <CalculatorScreen engine={engine} cacheRepository={cache} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stack-item-12.1')).toBeTruthy();
+    });
+
+    // + aumenta 12,1 para 3 (evita 36.300000000000004)
+    await fireEvent.press(screen.getByTestId('increment-12.1'));
+    expect(screen.getByTestId('quantity-12.1').props.children).toBe(3);
+    expect(screen.getByTestId('subtotal-12.1').props.children.join('')).toBe('Subtotal: 36,3');
+    expect(screen.getByTestId('report-codes-sum').props.children).toBe('36,3');
+    expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 145,20');
+    expect(screen.getByTestId('report-percent-57').props.children).toBe('R$ 82,76');
+    expect(screen.getByTestId('report-percent-50').props.children).toBe('R$ 72,60');
+    expect(cache.saveLastSession).toHaveBeenLastCalledWith([{ code: 12.1, quantity: 3 }]);
+
+    // Adiciona 50 e decrementa até 0 para remover
     await fireEvent.changeText(screen.getByTestId('code-input'), '50');
     await fireEvent.press(screen.getByTestId('add-code-button'));
     expect(screen.getByTestId('stack-item-50')).toBeTruthy();
-    expect(screen.getByTestId('report-codes-sum').props.children).toBe('250');
 
     await fireEvent.press(screen.getByTestId('decrement-50'));
     expect(screen.queryByTestId('stack-item-50')).toBeNull();
-    expect(screen.getByTestId('report-codes-sum').props.children).toBe('200');
-    expect(cache.saveLastSession).toHaveBeenLastCalledWith([{ code: 100, quantity: 2 }]);
 
     // Limpar tudo zera pilha, relatórios e chama clearLastSession
     const clearButton = screen.getByTestId('clear-all-button');
     expect(clearButton.props.accessibilityState?.disabled).toBe(false);
     await fireEvent.press(clearButton);
 
-    expect(screen.queryByTestId('stack-item-100')).toBeNull();
+    expect(screen.queryByTestId('stack-item-12.1')).toBeNull();
     expect(screen.getByTestId('empty-stack-state')).toBeTruthy();
     expect(screen.getByTestId('report-codes-sum').props.children).toBe('0');
     expect(screen.getByTestId('report-quadrupled').props.children).toBe('R$ 0,00');
@@ -192,11 +245,9 @@ describe('CalculatorScreen (Issue #3)', () => {
     expect(input.props.editable).toBe(false);
     expect(addButton.props.accessibilityState?.disabled).toBe(true);
 
-    // Tentativa de envio enquanto hidrata não altera a pilha nem grava no cache
     await fireEvent(input, 'submitEditing');
     expect(cache.saveLastSession).not.toHaveBeenCalled();
 
-    // Conclui hidratação e garante que a sessão salva foi restaurada integralmente
     resolveLoad?.([{ code: 300, quantity: 2 }]);
 
     await waitFor(() => {
@@ -235,7 +286,6 @@ describe('CalculatorScreen (Issue #3)', () => {
       expect(screen.getByTestId('empty-stack-state')).toBeTruthy();
     });
 
-    // Dispara gravação lenta
     await fireEvent.changeText(screen.getByTestId('code-input'), '150');
     await fireEvent.press(screen.getByTestId('add-code-button'));
 
@@ -243,14 +293,11 @@ describe('CalculatorScreen (Issue #3)', () => {
       expect(events).toEqual(['save:start']);
     });
 
-    // Usuário toca em Limpar tudo antes da gravação anterior terminar
     await fireEvent.press(screen.getByTestId('clear-all-button'));
 
-    // clearLastSession deve aguardar saveLastSession terminar
     expect(cache.clearLastSession).not.toHaveBeenCalled();
     expect(events).toEqual(['save:start']);
 
-    // Resolve a gravação pendente e verifica que clearLastSession roda na sequência
     resolvePendingSave?.();
 
     await waitFor(() => {

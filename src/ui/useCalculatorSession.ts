@@ -4,11 +4,29 @@ import {
   CALCULATOR_LIMITS,
   type CalculatorEngine,
   type CodeItem,
+  type CodeValidationErrorReason,
   type ReportSummary,
   type SessionCacheRepository,
 } from '../contracts';
 
-const MAX_CODE_DIGITS = String(CALCULATOR_LIMITS.MAX_CODE_VALUE).length;
+const MAX_INTEGER_DIGITS = CALCULATOR_LIMITS.MAX_INTEGER_DIGITS;
+const MAX_DECIMAL_PLACES = CALCULATOR_LIMITS.MAX_DECIMAL_PLACES;
+
+function getFallbackValidationMessage(reason: CodeValidationErrorReason): string {
+  switch (reason) {
+    case 'EMPTY':
+      return 'Informe um código numérico positivo.';
+    case 'NON_POSITIVE':
+      return 'O código deve ser maior que zero.';
+    case 'TOO_MANY_DECIMALS':
+      return 'Use no máximo 2 casas decimais (ex.: 12,5 ou 12,75).';
+    case 'EXCEEDS_MAX_LIMIT':
+      return 'O código deve ser no máximo 999.999.999,99.';
+    case 'INVALID_FORMAT':
+    case 'NOT_AN_INTEGER':
+      return 'Digite um número válido com até 2 casas decimais (ex.: 250 ou 12,5).';
+  }
+}
 
 export interface UseCalculatorSessionParams {
   readonly engine: CalculatorEngine;
@@ -31,9 +49,33 @@ export interface UseCalculatorSessionResult {
   readonly clearAll: () => void;
 }
 
-/** Filtra entrada mantendo apenas dígitos ASCII 0-9 até o limite máximo de dígitos do contrato. */
-export function sanitizeNumericCodeInput(rawText: string): string {
-  return rawText.replace(/[^0-9]/g, '').slice(0, MAX_CODE_DIGITS);
+/**
+ * Filtra a entrada mantendo apenas dígitos ASCII 0-9, no máximo 1 separador decimal (`.` ou `,`),
+ * até 9 dígitos inteiros e até 2 casas decimais. Se iniciar por separador, prefixa `0`.
+ */
+export function sanitizeCodeInput(rawText: string): string {
+  let intPart = '';
+  let separator = '';
+  let fracPart = '';
+
+  for (const char of rawText) {
+    if (char >= '0' && char <= '9') {
+      if (separator === '') {
+        if (intPart.length < MAX_INTEGER_DIGITS) {
+          intPart += char;
+        }
+      } else if (fracPart.length < MAX_DECIMAL_PLACES) {
+        fracPart += char;
+      }
+    } else if ((char === '.' || char === ',') && separator === '') {
+      separator = char;
+      if (intPart === '') {
+        intPart = '0';
+      }
+    }
+  }
+
+  return `${intPart}${separator}${fracPart}`;
 }
 
 export function useCalculatorSession({
@@ -128,7 +170,7 @@ export function useCalculatorSession({
     if (isHydratingRef.current) {
       return;
     }
-    setInputValue(sanitizeNumericCodeInput(rawText));
+    setInputValue(sanitizeCodeInput(rawText));
     setErrorMessage(null);
   }, []);
 
@@ -138,7 +180,7 @@ export function useCalculatorSession({
     }
     const parsed = engine.parsePositiveCode(inputValue);
     if (!parsed.ok) {
-      setErrorMessage(parsed.message);
+      setErrorMessage(parsed.message || getFallbackValidationMessage(parsed.reason));
       return;
     }
 
