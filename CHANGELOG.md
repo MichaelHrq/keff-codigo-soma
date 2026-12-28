@@ -4,6 +4,19 @@ Todas as mudanças relevantes do projeto `keff-codigo-soma` serão documentadas 
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [1.2.0] - 2026-12-28
+
+### Alterado
+- **Cálculo de À Vista (Issues #19, #20 e #21):**
+  - Percentual do relatório **À Vista** atualizado de `57%` para **`43%` do Total** em `BigInt` com arredondamento *half-up* (preservando os nomes internos do contrato `percent57Cents` / `formattedPercent57` / `testID="report-percent-57"` por retrocompatibilidade).
+- **Exibição fixa de 2 casas decimais (Issues #19 e #20):**
+  - Tanto a somatória **Códigos** (`0,00`, `12,00`, `12,50`) quanto cada item e subtotal da pilha (`12,50 × 2 = 25,00`) passam a exibir sempre **2 casas decimais** em `pt-BR`, mantendo livre a digitação de inteiros ou decimais com `.` ou `,` até 2 casas e preservando compatibilidade com caches v1.0/v1.1.
+- **Versão e testes (Issues #19 e #21):**
+  - Bump de versão para `1.2.0` (`android.versionCode: 3`).
+  - Suíte de testes ampliada e validada com **53/53 testes passando** em `--no-cache`.
+- **Documentação (Issue #22):**
+  - Atualizados `README.md`, `CHANGELOG.md` e `docs/ARCHITECTURE.md` para a v1.2.0.
+
 ## [1.1.0] - 2026-12-28
 
 ### Adicionado

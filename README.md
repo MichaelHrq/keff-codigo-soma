@@ -19,16 +19,18 @@ Aplicativo móvel **100% offline** em **tela única estilo calculadora** para em
 
 - Aceita **códigos numéricos positivos com até 2 casas decimais**, usando `.` ou `,` (de **`0,01`** até **`999.999.999,99`**, teclado `decimal-pad`).
 - Códigos equivalentes (como `12.5` e `12,50`) são tratados como o **mesmo item na pilha**, somando `+1` na quantidade sem duplicar linha e preservando a posição.
-- Na exibição de **Códigos**, inteiros aparecem limpos (`12`) e decimais usam vírgula sem zero supérfluo à direita (`12,5`, `12,75`).
+- Tanto a somatória **Códigos** quanto cada item da pilha (código e subtotal, ex.: `Subtotal: 12,00` ou `12,50 × 2 = 25,00`) exibem sempre **2 casas decimais** em `pt-BR` (`0,00`, `12,00`, `12,50`, `12,75`), mantendo livre a digitação de inteiros ou decimais com `.` ou `,` até 2 casas.
 
 ### Os 4 Relatórios em Tempo Real
 
 A soma ponderada é calculada com precisão exata em **`BigInt`** (sem erros de ponto flutuante IEEE-754):
 
-1. **Códigos:** soma dos códigos (`Σ código × quantidade`) em formato numérico `pt-BR`.
+1. **Códigos:** soma dos códigos (`Σ código × quantidade`) em formato numérico `pt-BR` com 2 casas decimais fixas.
 2. **Total:** soma dos códigos × 4 em Reais (`R$`).
-3. **À Vista:** 57% do **Total** em Reais (`R$`), com arredondamento *half-up* em `BigInt`.
+3. **À Vista:** **43%** do **Total** em Reais (`R$`), com arredondamento *half-up* em `BigInt`.
 4. **Cartão Crédito:** 50% do **Total** em Reais (`R$`).
+
+Exemplo rápido (código `25`): **Códigos** `25,00` · **Total** `R$ 100,00` · **À Vista** `R$ 43,00` · **Cartão Crédito** `R$ 50,00`.
 
 ### Pilha e Cache Local
 
@@ -37,9 +39,9 @@ A soma ponderada é calculada com precisão exata em **`BigInt`** (sem erros de 
 - **Retrocompatibilidade do cache (`AsyncStorage`):** a última sessão é salva em `@keff_codigo_soma:last_session_v1` (schema v1), mantendo compatibilidade com sessões salvas na v1.0. A entrada é bloqueada durante `isHydrating` e as gravações passam pela fila sequencial `writeQueueRef`.
 - **Botão `Limpar tudo`:** zera a pilha, limpa o campo de entrada e remove o cache local.
 
-## Ícone Adaptativo (v1.1.0)
+## Ícone Adaptativo e Versão (v1.2.0)
 
-- Configurado em `app.json` e `assets/` com cor de fundo `#171C53`, camadas `foreground` e `monochrome`, `version: "1.1.0"` e `android.versionCode: 2`.
+- Configurado em `app.json` e `assets/` com cor de fundo `#171C53`, camadas `foreground` e `monochrome`, `version: "1.2.0"` e `android.versionCode: 3`.
 
 ## Como Rodar Localmente
 
@@ -62,7 +64,7 @@ Atalhos úteis:
 # Checagem de tipos TypeScript (0 erros)
 npm run typecheck
 
-# Testes automatizados (49 testes)
+# Testes automatizados (53 testes)
 npm test
 ```
 
