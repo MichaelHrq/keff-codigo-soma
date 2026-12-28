@@ -4,6 +4,27 @@ Todas as mudanças relevantes do projeto `keff-codigo-soma` serão documentadas 
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [1.1.0] - 2026-12-28
+
+### Adicionado
+- **Suporte a códigos decimais (Issues #12, #13 e #14):**
+  - Aceita códigos positivos com `.` ou `,` e até 2 casas decimais (`0,01` até `999.999.999,99`, teclado `decimal-pad`).
+  - Deduplicação por centésimos na pilha (`12.5` e `12,50` são tratados como o mesmo item, somando `+1` na mesma posição).
+  - Cálculo exato em `BigInt` com arredondamento *half-up* no relatório **À Vista**, preservando compatibilidade com o cache `AsyncStorage` da v1.0 (`@keff_codigo_soma:last_session_v1`, schema v1).
+- **Novo ícone adaptativo (Issue #12):**
+  - Ícone oficial configurado em `assets/` e `app.json` (`#171C53`, `foreground` + `monochrome`), com `version: "1.1.0"` e `android.versionCode: 2`.
+- **Testes automatizados (Issue #15):**
+  - Suíte ampliada cobrindo códigos decimais, arredondamento *half-up*, novos rótulos e compatibilidade com cache v1.0 (**49/49 testes** passando em `--no-cache`).
+
+### Alterado
+- **Renomeação dos 4 relatórios (Issues #12 e #14):**
+  - *Soma dos códigos* → **Códigos**
+  - *Soma dos códigos × 4* → **Total**
+  - *57% da soma dos códigos × 4* → **À Vista**
+  - *50% da soma dos códigos × 4* → **Cartão Crédito**
+- **Documentação (Issue #16):**
+  - Atualizados `README.md`, `CHANGELOG.md` e `docs/ARCHITECTURE.md` (incluindo correção do vetor 10 na seção 4.4).
+
 ## [1.0.0] - 2026-12-28
 
 ### Adicionado

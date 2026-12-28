@@ -57,15 +57,24 @@ export function CalculatorScreen({
   } = useCalculatorSession({ engine, cacheRepository });
 
   const renderItem = useCallback(
-    ({ item }: ListRenderItemInfo<CodeItem>) => (
-      <CodeStackItem
-        item={item}
-        formattedCode={engine.formatIntegerPtBr(item.code)}
-        formattedSubtotal={engine.formatIntegerPtBr(item.code * item.quantity)}
-        onIncrement={incrementCode}
-        onDecrement={decrementCode}
-      />
-    ),
+    ({ item }: ListRenderItemInfo<CodeItem>) => {
+      const formattedCode = engine.formatCodePtBr
+        ? engine.formatCodePtBr(item.code)
+        : engine.formatIntegerPtBr(item.code);
+      const formattedSubtotal = engine.formatCodeSubtotalPtBr
+        ? engine.formatCodeSubtotalPtBr(item.code, item.quantity)
+        : engine.formatIntegerPtBr(item.code * item.quantity);
+
+      return (
+        <CodeStackItem
+          item={item}
+          formattedCode={formattedCode}
+          formattedSubtotal={formattedSubtotal}
+          onIncrement={incrementCode}
+          onDecrement={decrementCode}
+        />
+      );
+    },
     [decrementCode, engine, incrementCode]
   );
 
@@ -126,9 +135,9 @@ export function CalculatorScreen({
                 onChangeText={handleInputChange}
                 onSubmitEditing={submitCode}
                 editable={!isHydrating}
-                placeholder="Digite o código (ex.: 250)"
+                placeholder="Digite o código (ex.: 250 ou 12,5)"
                 placeholderTextColor="#94A3B8"
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
                 returnKeyType="done"
                 submitBehavior="submit"
                 style={[
@@ -136,7 +145,7 @@ export function CalculatorScreen({
                   isHydrating && styles.inputDisabled,
                   errorMessage ? styles.inputErrorBorder : null,
                 ]}
-                accessibilityLabel="Código numérico"
+                accessibilityLabel="Código numérico com até 2 casas decimais"
                 testID="code-input"
               />
               <Pressable

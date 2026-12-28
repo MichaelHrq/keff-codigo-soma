@@ -1,6 +1,6 @@
 # KEFF Código Soma
 
-Aplicativo móvel **100% offline** em **tela única estilo calculadora** para empilhamento rápido de códigos inteiros positivos (`> 0`) com controle de quantidade (`+` / `-`), cálculo em tempo real de **4 relatórios comerciais** com precisão exata em `BigInt` e restauração automática da última interação via `AsyncStorage`.
+Aplicativo móvel **100% offline** em **tela única estilo calculadora** para empilhamento rápido de códigos numéricos positivos (inteiros ou com até 2 casas decimais) com controle de quantidade (`+` / `-`), cálculo em tempo real de **4 relatórios comerciais** com precisão exata em `BigInt` e restauração automática da última interação via `AsyncStorage`.
 
 ## Stack Técnica
 
@@ -15,24 +15,31 @@ Aplicativo móvel **100% offline** em **tela única estilo calculadora** para em
 
 ## Regras de Funcionamento e Relatórios
 
+### Entrada e Deduplicação
+
+- Aceita **códigos numéricos positivos com até 2 casas decimais**, usando `.` ou `,` (de **`0,01`** até **`999.999.999,99`**, teclado `decimal-pad`).
+- Códigos equivalentes (como `12.5` e `12,50`) são tratados como o **mesmo item na pilha**, somando `+1` na quantidade sem duplicar linha e preservando a posição.
+- Na exibição de **Códigos**, inteiros aparecem limpos (`12`) e decimais usam vírgula sem zero supérfluo à direita (`12,5`, `12,75`).
+
+### Os 4 Relatórios em Tempo Real
+
 A soma ponderada é calculada com precisão exata em **`BigInt`** (sem erros de ponto flutuante IEEE-754):
 
-`soma = Σ (código × quantidade)`
+1. **Códigos:** soma dos códigos (`Σ código × quantidade`) em formato numérico `pt-BR`.
+2. **Total:** soma dos códigos × 4 em Reais (`R$`).
+3. **À Vista:** 57% do **Total** em Reais (`R$`), com arredondamento *half-up* em `BigInt`.
+4. **Cartão Crédito:** 50% do **Total** em Reais (`R$`).
 
-Os **4 relatórios em tempo real** são:
-
-1. **Soma dos códigos:** número inteiro simples em `pt-BR` (sem `R$`).
-2. **Soma dos códigos × 4:** valor em Reais (`R$`).
-3. **57% da soma dos códigos × 4:** valor em Reais (`R$`).
-4. **50% da soma dos códigos × 4:** valor em Reais (`R$`).
-
-Comportamento da pilha e cache:
+### Pilha e Cache Local
 
 - **Empilhamento no topo:** códigos novos entram na primeira posição da lista.
-- **Código repetido:** aumenta `+1` na quantidade do item já existente, preservando sua posição na pilha.
 - **Remoção automática ao zerar:** ao tocar em `-` quando a quantidade chega a `0`, o item é removido imediatamente.
-- **Cache local automático:** a última interação é salva no `AsyncStorage` (com bloqueio de entrada durante `isHydrating` e fila sequencial `writeQueueRef` para evitar condições de corrida).
+- **Retrocompatibilidade do cache (`AsyncStorage`):** a última sessão é salva em `@keff_codigo_soma:last_session_v1` (schema v1), mantendo compatibilidade com sessões salvas na v1.0. A entrada é bloqueada durante `isHydrating` e as gravações passam pela fila sequencial `writeQueueRef`.
 - **Botão `Limpar tudo`:** zera a pilha, limpa o campo de entrada e remove o cache local.
+
+## Ícone Adaptativo (v1.1.0)
+
+- Configurado em `app.json` e `assets/` com cor de fundo `#171C53`, camadas `foreground` e `monochrome`, `version: "1.1.0"` e `android.versionCode: 2`.
 
 ## Como Rodar Localmente
 
@@ -55,7 +62,7 @@ Atalhos úteis:
 # Checagem de tipos TypeScript (0 erros)
 npm run typecheck
 
-# Testes automatizados (5 suítes, 35 testes)
+# Testes automatizados (49 testes)
 npm test
 ```
 
@@ -68,6 +75,20 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) gera um APK An
 3. Na seção **Artifacts**, baixe **`keff-codigo-soma-release-apk`** (retenção de 30 dias).
 
 > **Observação:** o APK é assinado com a chave `debug.keystore` padrão do Expo SDK 58 para facilitar a instalação direta (*sideload*) em aparelho pessoal. Para publicação na Google Play Store ou distribuição ampla, configure uma keystore privada dedicada fora do repositório.
+
+## Estrutura do Projeto
+
+```text
+keff-codigo-soma/
+├── src/
+│   ├── contracts/   # Tipos, limites e interfaces congelados
+│   ├── domain/      # Validação, pilha, cálculos BigInt e formatação
+│   ├── storage/     # Persistência AsyncStorage (schema v1)
+│   └── ui/          # Tela única CalculatorScreen
+├── tests/           # Testes de domínio, cache, contratos, UI e integração
+├── assets/          # Ícone adaptativo (foreground + monochrome)
+└── docs/            # Especificação arquitetural (ARCHITECTURE.md)
+```
 
 ## Documentação Relacionada
 

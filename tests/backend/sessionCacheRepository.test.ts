@@ -11,7 +11,7 @@ import {
   type KeyValueStorageAdapter,
 } from '../../src/storage';
 
-describe('sessionCacheRepository (AsyncStorage)', () => {
+describe('sessionCacheRepository (AsyncStorage — compatibilidade v1.0 + v1.1)', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
   });
@@ -20,11 +20,32 @@ describe('sessionCacheRepository (AsyncStorage)', () => {
     expect(await sessionCacheRepository.loadLastSession()).toEqual([]);
   });
 
-  it('salva e restaura apenas a última interação com versão e ordem preservadas', async () => {
+  it('restaura sem perda sessão inteira legada salva pela v1.0 (version: 1)', async () => {
+    const legacyV1Payload = JSON.stringify({
+      version: 1,
+      items: [
+        { code: 250, quantity: 2 },
+        { code: 750, quantity: 1 },
+      ],
+      updatedAtIso: '2026-12-26T19:00:00.000Z',
+    });
+
+    await AsyncStorage.setItem(CACHE_STORAGE_KEY, legacyV1Payload);
+    const loaded = await sessionCacheRepository.loadLastSession();
+
+    expect(loaded).toEqual([
+      { code: 250, quantity: 2 },
+      { code: 750, quantity: 1 },
+    ]);
+  });
+
+  it('salva e restaura apenas a última interação com códigos inteiros e decimais preservando a ordem', async () => {
     const first: CodeItem[] = [{ code: 100, quantity: 1 }];
     const second: CodeItem[] = [
-      { code: 250, quantity: 2 },
-      { code: 120, quantity: 1 },
+      { code: 12.5, quantity: 2 },
+      { code: 250, quantity: 1 },
+      { code: 0.01, quantity: 3 },
+      { code: CALCULATOR_LIMITS.MAX_DECIMAL_CODE_VALUE, quantity: 1 },
     ];
 
     await sessionCacheRepository.saveLastSession(first);
@@ -46,7 +67,7 @@ describe('sessionCacheRepository (AsyncStorage)', () => {
   });
 
   it('remove a chave quando salva lista vazia ou quando clearLastSession é chamado', async () => {
-    await sessionCacheRepository.saveLastSession([{ code: 42, quantity: 3 }]);
+    await sessionCacheRepository.saveLastSession([{ code: 42.5, quantity: 3 }]);
     expect(await AsyncStorage.getItem(CACHE_STORAGE_KEY)).not.toBeNull();
 
     await sessionCacheRepository.saveLastSession([]);
@@ -83,7 +104,7 @@ describe('sessionCacheRepository (AsyncStorage)', () => {
     expect(await AsyncStorage.getItem(CACHE_STORAGE_KEY)).toBeNull();
   });
 
-  it('sanitiza itens inválidos, remove propriedades extras e consolida códigos duplicados', async () => {
+  it('sanitiza itens inválidos (incluindo 3+ casas decimais), remove propriedades extras e deduplica equivalentes (12.5 e 12.50)', async () => {
     const dirtyPayload = JSON.stringify({
       version: CACHE_SCHEMA_VERSION,
       items: [
@@ -91,15 +112,19 @@ describe('sessionCacheRepository (AsyncStorage)', () => {
         { code: 0, quantity: 1 },
         { code: -5, quantity: 2 },
         { code: 12.5, quantity: 1 },
-        { code: CALCULATOR_LIMITS.MAX_CODE_VALUE + 1, quantity: 1 },
+        { code: 12.345, quantity: 1 },
+        { code: 0.001, quantity: 1 },
+        { code: CALCULATOR_LIMITS.MAX_DECIMAL_CODE_VALUE + 0.01, quantity: 1 },
         { code: 120, quantity: 0 },
         { code: 120, quantity: -1 },
+        { code: 120, quantity: 1.5 },
         { code: '120', quantity: 1 },
         null,
+        { code: 12.50, quantity: 2 },
         { code: 250, quantity: 3 },
-        { code: 75, quantity: 1 },
+        { code: 75.75, quantity: 1 },
       ],
-      updatedAtIso: '2026-12-26T19:00:00.000Z',
+      updatedAtIso: '2026-12-28T13:00:00.000Z',
     });
 
     await AsyncStorage.setItem(CACHE_STORAGE_KEY, dirtyPayload);
@@ -107,7 +132,8 @@ describe('sessionCacheRepository (AsyncStorage)', () => {
 
     expect(loaded).toEqual([
       { code: 250, quantity: 5 },
-      { code: 75, quantity: 1 },
+      { code: 12.5, quantity: 3 },
+      { code: 75.75, quantity: 1 },
     ]);
     expect(Object.keys(loaded[0] as CodeItem)).toEqual(['code', 'quantity']);
   });

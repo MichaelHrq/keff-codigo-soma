@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { ReportSummary } from '../contracts';
+import { REPORT_LABELS, type ReportSummary } from '../contracts';
 
 export interface ReportsPanelProps {
   readonly summary: ReportSummary;
@@ -14,9 +14,9 @@ export function ReportsPanel({ summary }: ReportsPanelProps): React.JSX.Element 
         <View
           style={[styles.card, styles.cardNeutral]}
           accessible
-          accessibilityLabel={`Soma dos códigos: ${summary.formattedCodesSum}`}
+          accessibilityLabel={`${REPORT_LABELS.CODES_SUM}: ${summary.formattedCodesSum}`}
         >
-          <Text style={styles.label}>Soma dos códigos</Text>
+          <Text style={styles.label}>{REPORT_LABELS.CODES_SUM}</Text>
           <Text
             style={[styles.value, styles.valueNeutral]}
             numberOfLines={1}
@@ -30,9 +30,11 @@ export function ReportsPanel({ summary }: ReportsPanelProps): React.JSX.Element 
         <View
           style={[styles.card, styles.cardPrimary]}
           accessible
-          accessibilityLabel={`Soma vezes 4: ${summary.formattedQuadrupled}`}
+          accessibilityLabel={`${REPORT_LABELS.QUADRUPLED_TOTAL}: ${summary.formattedQuadrupled}`}
         >
-          <Text style={[styles.label, styles.labelPrimary]}>Soma × 4</Text>
+          <Text style={[styles.label, styles.labelPrimary]}>
+            {REPORT_LABELS.QUADRUPLED_TOTAL}
+          </Text>
           <Text
             style={[styles.value, styles.valuePrimary]}
             numberOfLines={1}
@@ -48,9 +50,9 @@ export function ReportsPanel({ summary }: ReportsPanelProps): React.JSX.Element 
         <View
           style={[styles.card, styles.cardAccent]}
           accessible
-          accessibilityLabel={`57 por cento da soma vezes 4: ${summary.formattedPercent57}`}
+          accessibilityLabel={`${REPORT_LABELS.PERCENT_57_CASH}: ${summary.formattedPercent57}`}
         >
-          <Text style={styles.label}>57% (Soma × 4)</Text>
+          <Text style={styles.label}>{REPORT_LABELS.PERCENT_57_CASH}</Text>
           <Text
             style={[styles.value, styles.valueAccent]}
             numberOfLines={1}
@@ -64,9 +66,9 @@ export function ReportsPanel({ summary }: ReportsPanelProps): React.JSX.Element 
         <View
           style={[styles.card, styles.cardAccent]}
           accessible
-          accessibilityLabel={`50 por cento da soma vezes 4: ${summary.formattedPercent50}`}
+          accessibilityLabel={`${REPORT_LABELS.PERCENT_50_CREDIT_CARD}: ${summary.formattedPercent50}`}
         >
-          <Text style={styles.label}>50% (Soma × 4)</Text>
+          <Text style={styles.label}>{REPORT_LABELS.PERCENT_50_CREDIT_CARD}</Text>
           <Text
             style={[styles.value, styles.valueAccent]}
             numberOfLines={1}

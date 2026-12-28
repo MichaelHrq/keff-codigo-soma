@@ -18,11 +18,14 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const HUNDREDTHS_TOLERANCE = 1e-6;
+
 /**
  * Sanitiza itens lidos de armazenamento externo (tratado como dado não confiável):
- * - Rejeita itens fora dos limites de `CALCULATOR_LIMITS` ou não inteiros.
+ * - Compatível com inteiros da v1.0 e decimais positivos de até 2 casas da v1.1 (`0.01..999_999_999.99`).
+ * - Rejeita itens com 3+ casas decimais, `<= 0`, fora dos limites de `CALCULATOR_LIMITS` ou quantidades inválidas.
  * - Constrói objetos literais limpos `{ code, quantity }` (sem copiar propriedades extras / `__proto__`).
- * - Deduplica códigos repetidos somando quantidades na primeira ocorrência (limitado a `MAX_ITEM_QUANTITY`).
+ * - Deduplica códigos equivalentes em centésimos somando quantidades na primeira ocorrência (limitado a `MAX_ITEM_QUANTITY`).
  */
 export function sanitizeCachedItems(rawItems: unknown): CodeItem[] {
   if (!Array.isArray(rawItems)) {
@@ -30,7 +33,7 @@ export function sanitizeCachedItems(rawItems: unknown): CodeItem[] {
   }
 
   const result: CodeItem[] = [];
-  const indexByCode = new Map<number, number>();
+  const indexByHundredths = new Map<number, number>();
 
   for (const entry of rawItems) {
     if (!isPlainRecord(entry)) {
@@ -49,17 +52,28 @@ export function sanitizeCachedItems(rawItems: unknown): CodeItem[] {
     if (
       typeof code !== 'number' ||
       typeof quantity !== 'number' ||
-      !Number.isInteger(code) ||
+      !Number.isFinite(code) ||
       !Number.isInteger(quantity) ||
-      code < CALCULATOR_LIMITS.MIN_CODE_VALUE ||
-      code > CALCULATOR_LIMITS.MAX_CODE_VALUE ||
       quantity < 1 ||
       quantity > CALCULATOR_LIMITS.MAX_ITEM_QUANTITY
     ) {
       continue;
     }
 
-    const existingIdx = indexByCode.get(code);
+    const scaled = code * CALCULATOR_LIMITS.CODE_SCALE;
+    const hundredths = Math.round(scaled);
+
+    if (
+      Math.abs(scaled - hundredths) > HUNDREDTHS_TOLERANCE ||
+      hundredths < CALCULATOR_LIMITS.MIN_CODE_HUNDREDTHS ||
+      hundredths > CALCULATOR_LIMITS.MAX_CODE_HUNDREDTHS
+    ) {
+      continue;
+    }
+
+    const normalizedCode = hundredths / CALCULATOR_LIMITS.CODE_SCALE;
+
+    const existingIdx = indexByHundredths.get(hundredths);
     if (existingIdx !== undefined) {
       const existing = result[existingIdx];
       if (existing !== undefined) {
@@ -75,8 +89,8 @@ export function sanitizeCachedItems(rawItems: unknown): CodeItem[] {
       break;
     }
 
-    indexByCode.set(code, result.length);
-    result.push({ code, quantity });
+    indexByHundredths.set(hundredths, result.length);
+    result.push({ code: normalizedCode, quantity });
   }
 
   return result;
