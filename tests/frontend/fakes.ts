@@ -8,19 +8,57 @@ import {
   type SessionCacheRepository,
 } from '../../src/contracts';
 
+function groupThousandsPtBr(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function toCodeHundredths(value: number): number {
+  return Math.round(value * CALCULATOR_LIMITS.CODE_SCALE);
+}
+
+function formatHundredthsPtBr(hundredths: bigint): string {
+  const safe = hundredths < 0n ? 0n : hundredths;
+  const intPart = safe / 100n;
+  const fracPart = safe % 100n;
+  const formattedInt = groupThousandsPtBr(intPart.toString(10));
+
+  if (fracPart === 0n) {
+    return formattedInt;
+  }
+  if (fracPart % 10n === 0n) {
+    return `${formattedInt},${(fracPart / 10n).toString(10)}`;
+  }
+  return `${formattedInt},${fracPart.toString(10).padStart(2, '0')}`;
+}
+
+function formatCentsBigIntToBrl(cents: bigint): string {
+  const safe = cents < 0n ? 0n : cents;
+  const reais = safe / 100n;
+  const centavos = (safe % 100n).toString(10).padStart(2, '0');
+  return `R$ ${groupThousandsPtBr(reais.toString(10))},${centavos}`;
+}
+
 function formatIntegerPtBr(value: number): string {
   const safe = Math.max(0, Math.trunc(value));
-  return String(safe).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return groupThousandsPtBr(String(safe));
 }
 
 function formatCentsToBrl(cents: number): string {
   const safe = Math.max(0, Math.trunc(cents));
-  const reais = Math.floor(safe / 100);
-  const centavos = String(safe % 100).padStart(2, '0');
-  return `R$ ${formatIntegerPtBr(reais)},${centavos}`;
+  return formatCentsBigIntToBrl(BigInt(safe));
 }
 
-/** Fake determinístico aderente ao contrato `CalculatorEngine` para testes isolados da UI (#3). */
+function formatCodePtBr(value: number): string {
+  return formatHundredthsPtBr(BigInt(Math.max(0, toCodeHundredths(value))));
+}
+
+function formatCodeSubtotalPtBr(code: number, quantity: number): string {
+  const subtotalHundredths =
+    BigInt(Math.max(0, toCodeHundredths(code))) * BigInt(Math.max(0, Math.trunc(quantity)));
+  return formatHundredthsPtBr(subtotalHundredths);
+}
+
+/** Fake determinístico aderente ao contrato `CalculatorEngine` v1.1 para testes isolados da UI (#14). */
 export function createFakeCalculatorEngine(): CalculatorEngine {
   return {
     parsePositiveCode(rawInput: string): CodeValidationResult {
@@ -29,41 +67,75 @@ export function createFakeCalculatorEngine(): CalculatorEngine {
         return {
           ok: false,
           reason: 'EMPTY',
-          message: 'Informe um código numérico maior que zero.',
+          message: 'Informe um código numérico positivo.',
         };
       }
-      if (!/^[+-]?\d+$/.test(trimmed)) {
-        return {
-          ok: false,
-          reason: 'NOT_AN_INTEGER',
-          message: 'Digite apenas números inteiros positivos.',
-        };
-      }
-      const parsed = Number.parseInt(trimmed, 10);
-      if (parsed <= 0) {
+      if (/^-\d+(?:[.,]\d+)?$/.test(trimmed)) {
         return {
           ok: false,
           reason: 'NON_POSITIVE',
-          message: 'O código deve ser um número maior que zero.',
+          message: 'O código deve ser maior que zero.',
         };
       }
-      if (parsed > CALCULATOR_LIMITS.MAX_CODE_VALUE) {
+      if (/^\d+[.,]\d{3,}$/.test(trimmed)) {
+        return {
+          ok: false,
+          reason: 'TOO_MANY_DECIMALS',
+          message: 'Use no máximo 2 casas decimais (ex.: 12,5 ou 12,75).',
+        };
+      }
+      const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(trimmed);
+      if (!match) {
+        return {
+          ok: false,
+          reason: 'INVALID_FORMAT',
+          message: 'Digite um número válido com até 2 casas decimais (ex.: 250 ou 12,5).',
+        };
+      }
+
+      const intDigits = match[1] ?? '0';
+      const fracDigits = match[2] ?? '';
+      const intNormalized = intDigits.replace(/^0+/, '') || '0';
+      if (intNormalized.length > CALCULATOR_LIMITS.MAX_INTEGER_DIGITS) {
         return {
           ok: false,
           reason: 'EXCEEDS_MAX_LIMIT',
-          message: 'O código excede o limite permitido.',
+          message: 'O código deve ser no máximo 999.999.999,99.',
         };
       }
-      return { ok: true, code: parsed };
+
+      const fracPadded = fracDigits.padEnd(2, '0');
+      const hundredths =
+        Number.parseInt(intNormalized, 10) * CALCULATOR_LIMITS.CODE_SCALE +
+        Number.parseInt(fracPadded, 10);
+
+      if (hundredths > CALCULATOR_LIMITS.MAX_CODE_HUNDREDTHS) {
+        return {
+          ok: false,
+          reason: 'EXCEEDS_MAX_LIMIT',
+          message: 'O código deve ser no máximo 999.999.999,99.',
+        };
+      }
+      if (hundredths < CALCULATOR_LIMITS.MIN_CODE_HUNDREDTHS) {
+        return {
+          ok: false,
+          reason: 'NON_POSITIVE',
+          message: 'O código deve ser maior que zero.',
+        };
+      }
+
+      return { ok: true, code: hundredths / CALCULATOR_LIMITS.CODE_SCALE };
     },
 
     addOrIncrementCode(items: readonly CodeItem[], code: number): CodeItem[] {
-      const index = items.findIndex((item) => item.code === code);
+      const targetKey = toCodeHundredths(code);
+      const normalizedCode = targetKey / CALCULATOR_LIMITS.CODE_SCALE;
+      const index = items.findIndex((item) => toCodeHundredths(item.code) === targetKey);
       if (index >= 0) {
         return items.map((item) =>
-          item.code === code
+          toCodeHundredths(item.code) === targetKey
             ? {
-                code: item.code,
+                code: normalizedCode,
                 quantity: Math.min(item.quantity + 1, CALCULATOR_LIMITS.MAX_ITEM_QUANTITY),
               }
             : { ...item }
@@ -72,12 +144,13 @@ export function createFakeCalculatorEngine(): CalculatorEngine {
       if (items.length >= CALCULATOR_LIMITS.MAX_STACK_ITEMS) {
         return items.map((item) => ({ ...item }));
       }
-      return [{ code, quantity: 1 }, ...items.map((item) => ({ ...item }))];
+      return [{ code: normalizedCode, quantity: 1 }, ...items.map((item) => ({ ...item }))];
     },
 
     incrementQuantity(items: readonly CodeItem[], code: number): CodeItem[] {
+      const targetKey = toCodeHundredths(code);
       return items.map((item) =>
-        item.code === code
+        toCodeHundredths(item.code) === targetKey
           ? {
               code: item.code,
               quantity: Math.min(item.quantity + 1, CALCULATOR_LIMITS.MAX_ITEM_QUANTITY),
@@ -87,9 +160,10 @@ export function createFakeCalculatorEngine(): CalculatorEngine {
     },
 
     decrementQuantity(items: readonly CodeItem[], code: number): CodeItem[] {
+      const targetKey = toCodeHundredths(code);
       const next: CodeItem[] = [];
       for (const item of items) {
-        if (item.code !== code) {
+        if (toCodeHundredths(item.code) !== targetKey) {
           next.push({ ...item });
           continue;
         }
@@ -109,25 +183,31 @@ export function createFakeCalculatorEngine(): CalculatorEngine {
       if (items.length === 0) {
         return EMPTY_REPORT_SUMMARY;
       }
-      const codesSum = items.reduce((acc, item) => acc + item.code * item.quantity, 0);
-      const quadrupledCents = codesSum * 400;
-      const percent57Cents = codesSum * 228;
-      const percent50Cents = codesSum * 200;
+      let sumHundredths = 0n;
+      for (const item of items) {
+        sumHundredths += BigInt(toCodeHundredths(item.code)) * BigInt(item.quantity);
+      }
+
+      const quadrupledCentsBig = sumHundredths * 4n;
+      const percent57CentsBig = (sumHundredths * 228n + 50n) / 100n;
+      const percent50CentsBig = sumHundredths * 2n;
 
       return {
-        codesSum,
-        quadrupledCents,
-        percent57Cents,
-        percent50Cents,
-        formattedCodesSum: formatIntegerPtBr(codesSum),
-        formattedQuadrupled: formatCentsToBrl(quadrupledCents),
-        formattedPercent57: formatCentsToBrl(percent57Cents),
-        formattedPercent50: formatCentsToBrl(percent50Cents),
+        codesSum: Number(sumHundredths) / 100,
+        quadrupledCents: Number(quadrupledCentsBig),
+        percent57Cents: Number(percent57CentsBig),
+        percent50Cents: Number(percent50CentsBig),
+        formattedCodesSum: formatHundredthsPtBr(sumHundredths),
+        formattedQuadrupled: formatCentsBigIntToBrl(quadrupledCentsBig),
+        formattedPercent57: formatCentsBigIntToBrl(percent57CentsBig),
+        formattedPercent50: formatCentsBigIntToBrl(percent50CentsBig),
       };
     },
 
     formatIntegerPtBr,
     formatCentsToBrl,
+    formatCodePtBr,
+    formatCodeSubtotalPtBr,
   };
 }
 
