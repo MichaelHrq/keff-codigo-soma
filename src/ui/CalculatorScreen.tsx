@@ -36,6 +36,38 @@ function StackItemSeparator(): React.JSX.Element {
   return <View style={styles.separator} />;
 }
 
+function groupThousandsPtBr(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function formatHundredthsFixedTwoPtBr(hundredths: bigint): string {
+  const safe = hundredths < 0n ? 0n : hundredths;
+  const intPart = safe / 100n;
+  const fracPart = (safe % 100n).toString(10).padStart(2, '0');
+  return `${groupThousandsPtBr(intPart.toString(10))},${fracPart}`;
+}
+
+function formatCodeFallbackPtBr(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) {
+    return '0,00';
+  }
+  return formatHundredthsFixedTwoPtBr(BigInt(Math.round(value * 100)));
+}
+
+function formatSubtotalFallbackPtBr(code: number, quantity: number): string {
+  if (
+    !Number.isFinite(code) ||
+    !Number.isFinite(quantity) ||
+    code <= 0 ||
+    quantity <= 0
+  ) {
+    return '0,00';
+  }
+  const subtotalHundredths =
+    BigInt(Math.round(code * 100)) * BigInt(Math.trunc(quantity));
+  return formatHundredthsFixedTwoPtBr(subtotalHundredths);
+}
+
 export function CalculatorScreen({
   engine = calculatorEngine,
   cacheRepository = sessionCacheRepository,
@@ -60,10 +92,10 @@ export function CalculatorScreen({
     ({ item }: ListRenderItemInfo<CodeItem>) => {
       const formattedCode = engine.formatCodePtBr
         ? engine.formatCodePtBr(item.code)
-        : engine.formatIntegerPtBr(item.code);
+        : formatCodeFallbackPtBr(item.code);
       const formattedSubtotal = engine.formatCodeSubtotalPtBr
         ? engine.formatCodeSubtotalPtBr(item.code, item.quantity)
-        : engine.formatIntegerPtBr(item.code * item.quantity);
+        : formatSubtotalFallbackPtBr(item.code, item.quantity);
 
       return (
         <CodeStackItem

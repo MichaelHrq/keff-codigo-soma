@@ -19,16 +19,8 @@ function toCodeHundredths(value: number): number {
 function formatHundredthsPtBr(hundredths: bigint): string {
   const safe = hundredths < 0n ? 0n : hundredths;
   const intPart = safe / 100n;
-  const fracPart = safe % 100n;
-  const formattedInt = groupThousandsPtBr(intPart.toString(10));
-
-  if (fracPart === 0n) {
-    return formattedInt;
-  }
-  if (fracPart % 10n === 0n) {
-    return `${formattedInt},${(fracPart / 10n).toString(10)}`;
-  }
-  return `${formattedInt},${fracPart.toString(10).padStart(2, '0')}`;
+  const fracPart = (safe % 100n).toString(10).padStart(2, '0');
+  return `${groupThousandsPtBr(intPart.toString(10))},${fracPart}`;
 }
 
 function formatCentsBigIntToBrl(cents: bigint): string {
@@ -58,7 +50,7 @@ function formatCodeSubtotalPtBr(code: number, quantity: number): string {
   return formatHundredthsPtBr(subtotalHundredths);
 }
 
-/** Fake determinístico aderente ao contrato `CalculatorEngine` v1.1 para testes isolados da UI (#14). */
+/** Fake determinístico aderente ao contrato `CalculatorEngine` v1.2 para testes isolados da UI (#20). */
 export function createFakeCalculatorEngine(): CalculatorEngine {
   return {
     parsePositiveCode(rawInput: string): CodeValidationResult {
@@ -181,7 +173,10 @@ export function createFakeCalculatorEngine(): CalculatorEngine {
 
     calculateReports(items: readonly CodeItem[]): ReportSummary {
       if (items.length === 0) {
-        return EMPTY_REPORT_SUMMARY;
+        return {
+          ...EMPTY_REPORT_SUMMARY,
+          formattedCodesSum: '0,00',
+        };
       }
       let sumHundredths = 0n;
       for (const item of items) {
@@ -189,7 +184,7 @@ export function createFakeCalculatorEngine(): CalculatorEngine {
       }
 
       const quadrupledCentsBig = sumHundredths * 4n;
-      const percent57CentsBig = (sumHundredths * 228n + 50n) / 100n;
+      const percent57CentsBig = (sumHundredths * 172n + 50n) / 100n;
       const percent50CentsBig = sumHundredths * 2n;
 
       return {
