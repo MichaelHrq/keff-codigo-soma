@@ -6,15 +6,20 @@ import {
   type CodeValidationResult,
   type ReportSummary,
 } from '../contracts';
-import { formatCentsToBrl, formatIntegerPtBr } from './formatters';
+import {
+  formatBigIntCentsToBrl,
+  formatBigIntPtBr,
+  formatCentsToBrl,
+  formatIntegerPtBr,
+} from './formatters';
 
 const NEGATIVE_INTEGER_REGEX = /^-\d+$/;
 const POSITIVE_DIGITS_REGEX = /^\d+$/;
 const MAX_CODE_DIGITS = CALCULATOR_LIMITS.MAX_CODE_VALUE.toString(10).length;
 
-const CENTS_PER_REAL_QUADRUPLED = 400; // S * 4 reais = S * 400 centavos
-const CENTS_PER_UNIT_PERCENT_57 = 228; // 57% de (S * 400) = S * 228 centavos
-const CENTS_PER_UNIT_PERCENT_50 = 200; // 50% de (S * 400) = S * 200 centavos
+const CENTS_PER_REAL_QUADRUPLED = 400n; // S * 4 reais = S * 400 centavos
+const CENTS_PER_UNIT_PERCENT_57 = 228n; // 57% de (S * 400) = S * 228 centavos
+const CENTS_PER_UNIT_PERCENT_50 = 200n; // 50% de (S * 400) = S * 200 centavos
 
 function isValidCode(code: number): boolean {
   return (
@@ -145,7 +150,7 @@ export function createCalculatorEngine(): CalculatorEngine {
         return EMPTY_REPORT_SUMMARY;
       }
 
-      let codesSum = 0;
+      let codesSumBig = 0n;
       for (const item of items) {
         if (
           !Number.isInteger(item.code) ||
@@ -155,29 +160,26 @@ export function createCalculatorEngine(): CalculatorEngine {
         ) {
           continue;
         }
-        const subtotal = item.code * item.quantity;
-        if (Number.isSafeInteger(subtotal) && Number.isSafeInteger(codesSum + subtotal)) {
-          codesSum += subtotal;
-        }
+        codesSumBig += BigInt(item.code) * BigInt(item.quantity);
       }
 
-      if (codesSum === 0) {
+      if (codesSumBig === 0n) {
         return EMPTY_REPORT_SUMMARY;
       }
 
-      const quadrupledCents = codesSum * CENTS_PER_REAL_QUADRUPLED;
-      const percent57Cents = codesSum * CENTS_PER_UNIT_PERCENT_57;
-      const percent50Cents = codesSum * CENTS_PER_UNIT_PERCENT_50;
+      const quadrupledCentsBig = codesSumBig * CENTS_PER_REAL_QUADRUPLED;
+      const percent57CentsBig = codesSumBig * CENTS_PER_UNIT_PERCENT_57;
+      const percent50CentsBig = codesSumBig * CENTS_PER_UNIT_PERCENT_50;
 
       return {
-        codesSum,
-        quadrupledCents,
-        percent57Cents,
-        percent50Cents,
-        formattedCodesSum: formatIntegerPtBr(codesSum),
-        formattedQuadrupled: formatCentsToBrl(quadrupledCents),
-        formattedPercent57: formatCentsToBrl(percent57Cents),
-        formattedPercent50: formatCentsToBrl(percent50Cents),
+        codesSum: Number(codesSumBig),
+        quadrupledCents: Number(quadrupledCentsBig),
+        percent57Cents: Number(percent57CentsBig),
+        percent50Cents: Number(percent50CentsBig),
+        formattedCodesSum: formatBigIntPtBr(codesSumBig),
+        formattedQuadrupled: formatBigIntCentsToBrl(quadrupledCentsBig),
+        formattedPercent57: formatBigIntCentsToBrl(percent57CentsBig),
+        formattedPercent50: formatBigIntCentsToBrl(percent50CentsBig),
       };
     },
 
