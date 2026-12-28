@@ -32,6 +32,10 @@ export interface CalculatorScreenProps {
   readonly cacheRepository?: SessionCacheRepository;
 }
 
+function StackItemSeparator(): React.JSX.Element {
+  return <View style={styles.separator} />;
+}
+
 export function CalculatorScreen({
   engine = calculatorEngine,
   cacheRepository = sessionCacheRepository,
@@ -121,23 +125,31 @@ export function CalculatorScreen({
                 value={inputValue}
                 onChangeText={handleInputChange}
                 onSubmitEditing={submitCode}
+                editable={!isHydrating}
                 placeholder="Digite o código (ex.: 250)"
                 placeholderTextColor="#94A3B8"
                 keyboardType="number-pad"
                 returnKeyType="done"
-                blurOnSubmit={false}
-                style={[styles.input, errorMessage ? styles.inputErrorBorder : null]}
+                submitBehavior="submit"
+                style={[
+                  styles.input,
+                  isHydrating && styles.inputDisabled,
+                  errorMessage ? styles.inputErrorBorder : null,
+                ]}
                 accessibilityLabel="Código numérico"
                 testID="code-input"
               />
               <Pressable
                 onPress={submitCode}
+                disabled={isHydrating}
                 style={({ pressed }) => [
                   styles.addButton,
-                  pressed && styles.buttonPressed,
+                  isHydrating && styles.addButtonDisabled,
+                  pressed && !isHydrating && styles.buttonPressed,
                 ]}
                 accessibilityRole="button"
                 accessibilityLabel="Adicionar código"
+                accessibilityState={{ disabled: isHydrating }}
                 testID="add-code-button"
               >
                 <Text style={styles.addButtonText}>Adicionar</Text>
@@ -186,7 +198,7 @@ export function CalculatorScreen({
               contentContainerStyle={
                 isEmpty ? styles.emptyListContent : styles.listContent
               }
-              ItemSeparatorComponent={() => <View style={styles.separator} />}
+              ItemSeparatorComponent={StackItemSeparator}
               ListEmptyComponent={
                 <View style={styles.emptyCard} testID="empty-stack-state">
                   <Text style={styles.emptyTitle}>Nenhum código na pilha</Text>
@@ -291,6 +303,9 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     fontVariant: ['tabular-nums'],
   },
+  inputDisabled: {
+    opacity: 0.6,
+  },
   inputErrorBorder: {
     borderColor: '#DC2626',
   },
@@ -301,6 +316,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  addButtonDisabled: {
+    backgroundColor: '#94A3B8',
   },
   addButtonText: {
     fontSize: 15,

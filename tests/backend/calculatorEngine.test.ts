@@ -197,6 +197,25 @@ describe('calculatorEngine', () => {
       }
     });
 
+    it('preserva precisão exata de centavos via BigInt no limite extremo de CALCULATOR_LIMITS', () => {
+      // S = 999_999_999 * 999_999 = 999_998_999_000_001
+      // S * 400 = 399_999_599_600_000_400 (acima de Number.MAX_SAFE_INTEGER)
+      // S * 228 = 227_999_771_772_000_228 (evita erro de 8 centavos do IEEE-754)
+      // S * 200 = 199_999_799_800_000_200
+      const summary = calculatorEngine.calculateReports([
+        {
+          code: CALCULATOR_LIMITS.MAX_CODE_VALUE,
+          quantity: CALCULATOR_LIMITS.MAX_ITEM_QUANTITY,
+        },
+      ]);
+
+      expect(summary.codesSum).toBe(999_998_999_000_001);
+      expect(summary.formattedCodesSum).toBe('999.998.999.000.001');
+      expect(summary.formattedQuadrupled).toBe('R$ 3.999.995.996.000.004,00');
+      expect(summary.formattedPercent57).toBe('R$ 2.279.997.717.720.002,28');
+      expect(summary.formattedPercent50).toBe('R$ 1.999.997.998.000.002,00');
+    });
+
     it('formata inteiros e centavos isoladamente em pt-BR', () => {
       expect(calculatorEngine.formatIntegerPtBr(0)).toBe('0');
       expect(calculatorEngine.formatIntegerPtBr(999)).toBe('999');

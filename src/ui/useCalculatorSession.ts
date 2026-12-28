@@ -49,32 +49,42 @@ export function useCalculatorSession({
   const itemsRef = useRef<CodeItem[]>(items);
   itemsRef.current = items;
 
-  const hasUserMutatedRef = useRef<boolean>(false);
+  const isHydratingRef = useRef<boolean>(isHydrating);
+  isHydratingRef.current = isHydrating;
+
+  const isMountedRef = useRef<boolean>(true);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    hasUserMutatedRef.current = false;
+    isHydratingRef.current = true;
     setIsHydrating(true);
 
     cacheRepository
       .loadLastSession()
       .then((restored) => {
-        if (cancelled) {
+        if (cancelled || !isMountedRef.current) {
           return;
         }
-        if (!hasUserMutatedRef.current) {
-          itemsRef.current = restored;
-          setItems(restored);
-        }
+        itemsRef.current = restored;
+        setItems(restored);
         setCacheError(null);
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && isMountedRef.current) {
           setCacheError('Não foi possível restaurar a última sessão salva.');
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!cancelled && isMountedRef.current) {
+          isHydratingRef.current = false;
           setIsHydrating(false);
         }
       });
@@ -84,33 +94,54 @@ export function useCalculatorSession({
     };
   }, [cacheRepository]);
 
-  const persistSession = useCallback(
-    (nextItems: readonly CodeItem[]) => {
-      cacheRepository
-        .saveLastSession(nextItems)
+  const enqueueWrite = useCallback(
+    (operation: () => Promise<void>, errorText: string) => {
+      const nextPromise = writeQueueRef.current
+        .catch(() => undefined)
+        .then(operation)
         .then(() => {
-          setCacheError(null);
+          if (isMountedRef.current) {
+            setCacheError(null);
+          }
         })
         .catch(() => {
-          setCacheError('Não foi possível salvar a sessão no dispositivo.');
+          if (isMountedRef.current) {
+            setCacheError(errorText);
+          }
         });
+      writeQueueRef.current = nextPromise;
     },
-    [cacheRepository]
+    []
+  );
+
+  const persistSession = useCallback(
+    (nextItems: readonly CodeItem[]) => {
+      enqueueWrite(
+        () => cacheRepository.saveLastSession(nextItems),
+        'Não foi possível salvar a sessão no dispositivo.'
+      );
+    },
+    [cacheRepository, enqueueWrite]
   );
 
   const handleInputChange = useCallback((rawText: string) => {
+    if (isHydratingRef.current) {
+      return;
+    }
     setInputValue(sanitizeNumericCodeInput(rawText));
     setErrorMessage(null);
   }, []);
 
   const submitCode = useCallback(() => {
+    if (isHydratingRef.current) {
+      return;
+    }
     const parsed = engine.parsePositiveCode(inputValue);
     if (!parsed.ok) {
       setErrorMessage(parsed.message);
       return;
     }
 
-    hasUserMutatedRef.current = true;
     const nextItems = engine.addOrIncrementCode(itemsRef.current, parsed.code);
     itemsRef.current = nextItems;
     setItems(nextItems);
@@ -121,7 +152,9 @@ export function useCalculatorSession({
 
   const incrementCode = useCallback(
     (code: number) => {
-      hasUserMutatedRef.current = true;
+      if (isHydratingRef.current) {
+        return;
+      }
       const nextItems = engine.incrementQuantity(itemsRef.current, code);
       itemsRef.current = nextItems;
       setItems(nextItems);
@@ -133,7 +166,9 @@ export function useCalculatorSession({
 
   const decrementCode = useCallback(
     (code: number) => {
-      hasUserMutatedRef.current = true;
+      if (isHydratingRef.current) {
+        return;
+      }
       const nextItems = engine.decrementQuantity(itemsRef.current, code);
       itemsRef.current = nextItems;
       setItems(nextItems);
@@ -144,22 +179,20 @@ export function useCalculatorSession({
   );
 
   const clearAll = useCallback(() => {
-    hasUserMutatedRef.current = true;
+    if (isHydratingRef.current) {
+      return;
+    }
     const cleared = engine.clearAll();
     itemsRef.current = cleared;
     setItems(cleared);
     setInputValue('');
     setErrorMessage(null);
 
-    cacheRepository
-      .clearLastSession()
-      .then(() => {
-        setCacheError(null);
-      })
-      .catch(() => {
-        setCacheError('Não foi possível limpar o cache local.');
-      });
-  }, [cacheRepository, engine]);
+    enqueueWrite(
+      () => cacheRepository.clearLastSession(),
+      'Não foi possível limpar o cache local.'
+    );
+  }, [cacheRepository, enqueueWrite, engine]);
 
   const summary = useMemo(() => engine.calculateReports(items), [engine, items]);
 
