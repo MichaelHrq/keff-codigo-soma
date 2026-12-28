@@ -209,7 +209,7 @@ sequenceDiagram
 
 ### Diretrizes de UX, `testID` e Assinaturas Assíncronas do RNTL v14 (`Issue #3` e `#4`)
 - **Estilo calculadora em tela única:** visor/input de código + teclado numérico (ou `TextInput` com `keyboardType="number-pad"` + botões rápidos de confirmação) no topo/base, painel compacto e sempre visível com os **4 relatórios** bem rotulados, lista rolável (`FlatList`) dos itens empilhados com código, quantidade, subtotal opcional e botões `-` / `+` com área de toque mínima de `44x44 dp`, além do botão **"Limpar tudo"**.
-- **Hidratação sem condição de corrida:** aguardar `loadLastSession()` concluir antes de disparar gravações automáticas (`isHydrated`), evitando sobrescrever o cache salvo com `[]` durante a montagem inicial.
+- **Hidratação sem condição de corrida:** aguardar `loadLastSession()` concluir antes de disparar gravações automáticas (`isHydrating` bloqueando a entrada durante a hidratação inicial) e serializar as escritas de cache com fila sequencial (`writeQueueRef`), evitando sobrescrever o cache salvo com `[]` ou fora de ordem.
 - **API do `@testing-library/react-native` v14 (React 19):** nesta versão todas as primitivas retornam `Promise` — usar sempre `await render(<CalculatorScreen ... />)`, `await renderHook(...)`, `await fireEvent.changeText(...)` e `await fireEvent.press(...)` nos testes em `tests/frontend/` e `tests/`.
 
 ---
@@ -236,7 +236,10 @@ sequenceDiagram
 3. **Proteção contra Corrupção/Injeção via Cache Local (`AsyncStorage`):**
    - Tratar todo conteúdo lido do `AsyncStorage` como **dado não confiável**: validar `version === 1`, tipo `Array`, `Number.isInteger`, limites `1..999_999_999` (`code`) e `1..999_999` (`quantity`), ignorando propriedades extras (prevenção de *prototype pollution*, ex.: nunca copiar `__proto__` ou `constructor`, construindo objetos literais limpos `{ code, quantity }`).
 4. **Prevenção de Overflow Numérico e Exaustão de Memória (DoS Local):**
-   - Com `MAX_CODE_VALUE = 999_999_999`, `MAX_ITEM_QUANTITY = 999_999` e `MAX_STACK_ITEMS = 5_000`, validar `Number.isSafeInteger` nas multiplicações garante que `codesSum * 400` permaneça dentro da faixa inteira exata de 53 bits do JavaScript (`<= 9_007_199_254_740_991`).
+   - Com `MAX_CODE_VALUE = 999_999_999`, `MAX_ITEM_QUANTITY = 999_999` e `MAX_STACK_ITEMS = 5_000`, `calculateReports` e os formatadores utilizam **`BigInt`** para garantir precisão inteira exata mesmo nos limites superiores de `CALCULATOR_LIMITS`, evitando perda de precisão do tipo `number` IEEE-754.
+5. **Configuração de Testes e Versionamento Android (v1.0.0):**
+   - `jest.config.js` define `testTimeout: 30000` para evitar timeouts em execuções frias de CI (`--no-cache`).
+   - `app.json` define `android.versionCode: 1` para o build Android release.
 
 ---
 
