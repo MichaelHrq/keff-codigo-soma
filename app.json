@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.michaelhrq.keffcodigosoma",
+      "versionCode": 1,
       "predictiveBackGestureEnabled": false
     }
   }
