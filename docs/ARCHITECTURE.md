@@ -15,7 +15,7 @@ Aplicativo móvel **100% local (offline)** em **tela única estilo calculadora**
 | Área Segura de Tela | `react-native-safe-area-context` + `expo-status-bar` | `~5.11.1` / `~58.0.6` (módulos nativos oficiais do Expo Go) |
 | Persistência Local | `@react-native-async-storage/async-storage` | `2.2.0` (versão exata embarcada no Expo SDK 58) |
 | Testes Automatizados | Jest + `jest-expo` + `@testing-library/react-native` | Jest `^29.7.0`, `jest-expo ~58.0.18`, RNTL `^14.1.1` |
-| Integração Contínua | GitHub Actions (`.github/workflows/ci.yml`) | Node.js 22 LTS (`npm ci` -> `npm run typecheck` -> `npm test`) |
+| Integração Contínua & Build APK | GitHub Actions (`.github/workflows/ci.yml`) | `validate` (Node 22: `npm ci` -> `typecheck` -> `test`) + `build-android-apk` (Expo Prebuild + JDK 17 + `assembleRelease` -> artefato `keff-codigo-soma-release-apk`) |
 
 ---
 
@@ -25,7 +25,7 @@ Aplicativo móvel **100% local (offline)** em **tela única estilo calculadora**
 keff-codigo-soma/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                             # [Issue #1 - CONGELADO] CI Node 22: typecheck + jest
+│       └── ci.yml                             # [Issue #1 - CONGELADO] CI Node 22 (validate) + Build APK Android assinado
 ├── docs/
 │   └── ARCHITECTURE.md                        # [Issue #1] Especificação arquitetural e contratos
 ├── src/
@@ -237,3 +237,25 @@ sequenceDiagram
    - Tratar todo conteúdo lido do `AsyncStorage` como **dado não confiável**: validar `version === 1`, tipo `Array`, `Number.isInteger`, limites `1..999_999_999` (`code`) e `1..999_999` (`quantity`), ignorando propriedades extras (prevenção de *prototype pollution*, ex.: nunca copiar `__proto__` ou `constructor`, construindo objetos literais limpos `{ code, quantity }`).
 4. **Prevenção de Overflow Numérico e Exaustão de Memória (DoS Local):**
    - Com `MAX_CODE_VALUE = 999_999_999`, `MAX_ITEM_QUANTITY = 999_999` e `MAX_STACK_ITEMS = 5_000`, validar `Number.isSafeInteger` nas multiplicações garante que `codesSum * 400` permaneça dentro da faixa inteira exata de 53 bits do JavaScript (`<= 9_007_199_254_740_991`).
+
+---
+
+## 8. Pipeline CI e Geração de APK Android (`.github/workflows/ci.yml`)
+
+```mermaid
+flowchart LR
+    TRG["push (main) / pull_request / workflow_dispatch"] --> VAL["Job: validate (Node 22: npm ci + typecheck + jest)"]
+    VAL -- "Apenas push em main ou workflow_dispatch" --> APK["Job: build-android-apk (Expo Prebuild + JDK 17 + assembleRelease)"]
+    APK --> VER["apksigner verify (app-release.apk)"]
+    VER --> ART["Artifact: keff-codigo-soma-release-apk"]
+```
+
+### 8.1 Estratégia de Execução e Continuous Native Generation (CNG)
+- **PRs rápidos, APK sob demanda e na `main`:** o job `validate` roda em todo `pull_request`, `push` na `main` e `workflow_dispatch`. O job `build-android-apk` (`needs: validate`) roda **somente** em `push` para `main` ou disparo manual (`workflow_dispatch`), evitando travar Pull Requests com compilação nativa C++/Gradle.
+- **Diretório `android/` efêmero (CNG):** as pastas `/android/` e `/ios/` permanecem ignoradas no `.gitignore`. No runner `ubuntu-latest`, o projeto nativo é gerado de forma determinística via `CI=1 npx expo prebuild --platform android --no-install` (flag oficial não-interativa do Expo SDK 58, aproveitando o `node_modules` já instalado pelo `npm ci`).
+- **Ordem do cache Gradle:** `actions/setup-java@v4` (`temurin` JDK 17, exigido por `JdkConfiguratorUtils` do React Native 0.88 / AGP 9.2.1 / Gradle 9.4.1, com `cache: gradle`) executa **após** o `expo prebuild`, garantindo que `android/build.gradle` e `gradle-wrapper.properties` já existam no cálculo do hash de cache.
+- **Heap de compilação no runner:** `./gradlew assembleRelease --no-daemon` recebe `-Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"` para acomodar New Architecture + Kotlin 2.2 + R8 sem erro de memória nos 16 GB do `ubuntu-latest`.
+
+### 8.2 Assinatura do APK e Limites de Segurança
+- **APK diretamente instalável (`app-release.apk`):** o template Android do Expo SDK 58 configura `buildTypes.release` com `signingConfig signingConfigs.debug` (`android/app/debug.keystore`). Assim, `assembleRelease` produz `android/app/build/outputs/apk/release/app-release.apk` **empacotado com bundle JS Hermes standalone, otimizado por R8 e já assinado** (não `app-release-unsigned.apk`). O passo `Verify APK signature` executa `apksigner verify` antes de publicar o artefato `keff-codigo-soma-release-apk` (`retention-days: 30`).
+- **Risco e limite de segurança da assinatura debug:** para instalação direta (*sideload*) no aparelho pessoal do usuário (habilitando instalação de fonte desconhecida no Android / aviso padrão do Play Protect), a assinatura `debug.keystore` elimina a necessidade de criar e gerenciar segredos de keystore no repositório. **Atenção:** a chave `androiddebugkey` é pública e padrão do SDK; caso o aplicativo venha a ser distribuído para terceiros ou publicado na Google Play Store, será obrigatório configurar uma keystore privada dedicada fora do código-fonte para impedir falsificação de atualizações.
